@@ -1,61 +1,185 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
-
+/* one page, one narrow column, one colour (lavender). light by default; dark follows the system unless the
+   toggle picked the other one (data-theme on <html>, set before the first paint) */
 :root {
-  --accent: #a78bfa;
-  --fg: #ece8f4;
-  --fg-soft: #c9c3d6;
-  --muted: #9a93ab;
-  --dim: #6f6884;
-  --line: #1f1933;
-  --edge: #2e2548;
-  --edge-strong: #3b2f5c;
-  --tag: #c4b5fd;
+  color-scheme: light;
+  --bg: #ffffff;
+  --ink: #16141c;
+  --ink-soft: #3f3b4a;
+  --muted: #6b6679; /* 5.5:1 on white */
+  --rule: #ebe8f0;
+  --lav: #a78bfa; /* the purple: caret, row fill, selection */
+  --lav-ink: #5b3fd6; /* the same hue dark enough for text links, 6.6:1 */
+  --lav-wash: #f3effe;
+  --on-lav: #16141c; /* text on a lavender fill, in both themes */
+  --shot-bg: #f4f3f6;
+  --shot-line: rgb(22 20 28 / 0.06);
+  /* the home glass terminal */
+  --glass-a: rgb(255 255 255 / 0.8);
+  --glass-b: rgb(246 242 255 / 0.66);
+  --glass-line: rgb(255 255 255 / 0.9);
+  --glass-bar: rgb(255 255 255 / 0.35);
+  --glass-glare: rgb(255 255 255 / 0.2);
+  --glass-lip: rgb(255 255 255 / 0.95);
+  --glass-edge-1: rgb(214 202 255 / 0.98);
+  --glass-edge-2: rgb(167 139 250 / 0.95);
+  --glass-edge-3: rgb(124 92 240 / 0.92);
+  --glass-back-a: rgb(214 202 255 / 0.75);
+  --glass-back-b: rgb(167 139 250 / 0.6);
+  --col: 640px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* the dark tokens, written once for "dark picked" and once for "system is dark and nothing picked" */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0c0a12;
+  --ink: #ece8f4;
+  --ink-soft: #c9c3d6;
+  --muted: #a59eb8; /* 7.4:1 on the dark ground */
+  --rule: #241e33;
+  --lav-ink: #c4b5fd;
+  --lav-wash: #1c1630;
+  --shot-bg: #17141f;
+  --shot-line: rgb(255 255 255 / 0.07);
+  --glass-a: rgb(30 24 46 / 0.84);
+  --glass-b: rgb(18 14 30 / 0.78);
+  --glass-line: rgb(196 181 253 / 0.28);
+  --glass-bar: rgb(255 255 255 / 0.04);
+  --glass-glare: rgb(196 181 253 / 0.07);
+  --glass-lip: rgb(214 202 255 / 0.7);
+  --glass-edge-1: rgb(150 122 248 / 0.95);
+  --glass-edge-2: rgb(98 70 200 / 0.95);
+  --glass-edge-3: rgb(54 36 120 / 0.95);
+  --glass-back-a: rgb(70 48 150 / 0.75);
+  --glass-back-b: rgb(40 26 92 / 0.7);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0c0a12;
+    --ink: #ece8f4;
+    --ink-soft: #c9c3d6;
+    --muted: #a59eb8;
+    --rule: #241e33;
+    --lav-ink: #c4b5fd;
+    --lav-wash: #1c1630;
+    --shot-bg: #17141f;
+    --shot-line: rgb(255 255 255 / 0.07);
+    --glass-a: rgb(30 24 46 / 0.84);
+    --glass-b: rgb(18 14 30 / 0.78);
+    --glass-line: rgb(196 181 253 / 0.28);
+    --glass-bar: rgb(255 255 255 / 0.04);
+    --glass-glare: rgb(196 181 253 / 0.07);
+    --glass-lip: rgb(214 202 255 / 0.7);
+    --glass-edge-1: rgb(150 122 248 / 0.95);
+    --glass-edge-2: rgb(98 70 200 / 0.95);
+    --glass-edge-3: rgb(54 36 120 / 0.95);
+    --glass-back-a: rgb(70 48 150 / 0.75);
+    --glass-back-b: rgb(40 26 92 / 0.7);
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 html {
-  scroll-behavior: smooth;
-  background: #000;
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-text-size-adjust: 100%;
+  scrollbar-color: var(--rule) var(--bg);
 }
 
 body {
   margin: 0;
-  background: #000;
-  color: var(--fg);
+  font-family: "Hanken Grotesk", system-ui, sans-serif;
+  font-size: 17px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
-/* Page shell shared by every route */
-.space {
-  position: relative;
-  overflow: hidden;
-  min-height: 100vh;
-  box-sizing: border-box;
-  background: #000;
-  color: var(--fg);
-  font-family: var(--font-mono), ui-monospace, "SF Mono", Menlo, monospace;
-  text-transform: lowercase;
+::selection {
+  background: var(--lav);
+  color: var(--ink);
 }
 
-.space a {
-  color: var(--tag);
-}
-.space a:hover {
-  color: #fff;
+a {
+  color: inherit;
 }
 
-.accent {
-  color: var(--accent);
+:focus-visible {
+  outline: 2px solid var(--lav-ink);
+  outline-offset: 3px;
+  border-radius: 4px;
 }
 
-/* Blinking terminal cursor */
+h1,
+h2,
+h3,
+p,
+ul,
+ol {
+  margin: 0;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+/* ------------------------------------------------------------ the page */
+
+.page {
+  width: min(100% - 40px, var(--col));
+  margin: 0 auto;
+  padding: clamp(56px, 14vh, 132px) 0 96px;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: -10px 0 40px -10px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 15px;
+  transition: color 160ms var(--ease), background-color 160ms var(--ease);
+}
+.back:hover {
+  color: var(--ink);
+  background: var(--lav-wash);
+}
+.back .caret {
+  transition: transform 220ms var(--ease);
+}
+.back:hover .caret {
+  transform: translateX(-3px);
+}
+
+/* the old site's typewriter voice where the eye lands: titles and menu rows in mono, reading text in sans */
+.title {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 30px;
+  line-height: 1.2;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+
+/* the lavender block caret, carried over from the old site */
 .cursor {
   display: inline-block;
-  width: 0.55em;
-  height: 1em;
-  margin-left: 6px;
-  vertical-align: -0.12em;
-  background: var(--accent);
+  width: 0.5em;
+  height: 0.92em;
+  margin-left: 0.1em;
+  vertical-align: -0.1em;
+  background: var(--lav);
+  border-radius: 2px;
   animation: blink 1.1s steps(1) infinite;
 }
 @keyframes blink {
@@ -64,483 +188,986 @@ body {
   }
 }
 
-/* Starfield */
-.stars {
-  position: absolute;
-  inset: -40px;
-  pointer-events: none;
-  transition:
-    transform 2s cubic-bezier(0.2, 0.7, 0.2, 1),
-    opacity 400ms linear;
+.lede {
+  margin-top: 18px;
+  color: var(--ink-soft);
+  font-size: 18px;
+  line-height: 1.65;
+  text-wrap: pretty;
 }
-.star {
-  position: absolute;
-  background: #fff;
+/* inline links in running text show an underline at rest; it thickens and turns full lavender on hover */
+.lede .ul {
+  font-weight: 500;
+  background-image: linear-gradient(var(--lav), var(--lav));
+  background-size: 100% 1px;
+  background-position: 0 100%;
+  transition: background-size 220ms var(--ease);
 }
-.tw {
-  animation: twinkle 4s ease-in-out infinite;
-}
-@keyframes twinkle {
-  50% {
-    opacity: 0.05;
-  }
+.lede .ul:hover,
+.lede .ul:focus-visible {
+  background-size: 100% 2px;
 }
 
-/* Cursor glyph trail. Each slot flips between an "a" and "b" keyframe so a
-   recycled slot always restarts its animation. */
-.trail {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.pt {
-  position: absolute;
-  font-size: 14px;
-  line-height: 1;
-  pointer-events: none;
-  user-select: none;
-  opacity: 0;
-  will-change: transform, opacity;
-  animation-duration: 1.1s;
-  animation-timing-function: cubic-bezier(0.2, 0.6, 0.3, 1);
-  animation-fill-mode: forwards;
-}
-.d1a { animation-name: d1a; }
-.d1b { animation-name: d1b; }
-.d2a { animation-name: d2a; }
-.d2b { animation-name: d2b; }
-.d3a { animation-name: d3a; }
-.d3b { animation-name: d3b; }
-.d4a { animation-name: d4a; }
-.d4b { animation-name: d4b; }
-@keyframes d1a { from { opacity: 1; transform: translate(-50%, -50%); } to { opacity: 0; transform: translate(calc(-50% - 18px), calc(-50% + 26px)); } }
-@keyframes d1b { from { opacity: 1; transform: translate(-50%, -50%); } to { opacity: 0; transform: translate(calc(-50% - 18px), calc(-50% + 26px)); } }
-@keyframes d2a { from { opacity: 1; transform: translate(-50%, -50%); } to { opacity: 0; transform: translate(calc(-50% + 16px), calc(-50% + 30px)); } }
-@keyframes d2b { from { opacity: 1; transform: translate(-50%, -50%); } to { opacity: 0; transform: translate(calc(-50% + 16px), calc(-50% + 30px)); } }
-@keyframes d3a { from { opacity: 0.9; transform: translate(-50%, -50%) scale(1); } to { opacity: 0; transform: translate(calc(-50% - 6px), calc(-50% + 40px)) scale(0.6); } }
-@keyframes d3b { from { opacity: 0.9; transform: translate(-50%, -50%) scale(1); } to { opacity: 0; transform: translate(calc(-50% - 6px), calc(-50% + 40px)) scale(0.6); } }
-@keyframes d4a { from { opacity: 0.8; transform: translate(-50%, -50%); } to { opacity: 0; transform: translate(calc(-50% + 24px), calc(-50% + 12px)); } }
-@keyframes d4b { from { opacity: 0.8; transform: translate(-50%, -50%); } to { opacity: 0; transform: translate(calc(-50% + 24px), calc(-50% + 12px)); } }
-
-/* Landing: hero box */
-.float {
-  animation: float 9s ease-in-out infinite;
-}
-@keyframes float {
-  0%, 100% { transform: translate(0, 0); }
-  25% { transform: translate(3px, -5px); }
-  50% { transform: translate(-2px, -8px); }
-  75% { transform: translate(-4px, -2px); }
+.mono {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 13px;
+  letter-spacing: 0;
 }
 
-/* Exit transition: the box collapses to a line, then a point, like an old
-   screen switching off. */
-.off {
-  animation: crtoff 520ms cubic-bezier(0.6, 0, 0.3, 1) forwards !important;
+.arrow {
+  display: inline-block;
+  width: 0.82em;
+  height: 0.82em;
+  margin-left: 0.18em;
+  vertical-align: -0.06em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 220ms var(--ease);
 }
-@keyframes crtoff {
-  0% { transform: scale(1, 1); }
-  50% { transform: scale(1, 0.004); }
-  100% { transform: scale(0, 0.004); opacity: 0.2; }
+a:hover > .arrow {
+  transform: translate(1px, -1px);
 }
-.off .float {
+.back .arrow {
+  margin: 0;
+}
+.chain .arrow {
+  margin: 0;
+  color: var(--muted);
+}
+.cursor--still {
   animation: none;
 }
-.off .float > * {
-  opacity: 0;
-  transition: opacity 120ms linear;
-}
 
-/* Inverting menu rows */
-.space .opt {
+/* ------------------------------------------------------------ the menu rows (home) */
+
+.menu {
+  list-style: none;
+  padding: 0;
+  margin-top: 44px;
+  border-top: 1px solid var(--rule);
+}
+.menu li {
+  border-bottom: 1px solid var(--rule);
+}
+.row {
+  position: relative;
+  isolation: isolate;
   display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 14px 20px;
-  margin: 0 -20px;
-  color: var(--fg);
+  align-items: baseline;
+  min-height: 60px;
+  padding: 16px 12px;
+  margin: 0 -12px;
+  border-radius: 8px;
   text-decoration: none;
-  transform-origin: left center;
-  transition:
-    background-color 80ms linear,
-    color 80ms linear,
-    transform 180ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
-.space .opt:hover,
-.space .opt:focus-visible {
-  background: #fff;
-  color: #000;
-  outline: none;
-  transform: scale(1.04);
-}
-
-.space .more {
+/* the fill floods in from the left, the caret slides in after it */
+.row::before {
+  content: "";
   position: absolute;
-  left: 50%;
-  bottom: 28px;
-  transform: translateX(-50%);
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 10px 16px;
-  font-size: 13px;
-  color: var(--muted);
-  text-decoration: none;
-  transition:
-    background-color 80ms linear,
-    color 80ms linear,
-    opacity 300ms linear;
+  inset: 3px 0;
+  z-index: -1;
+  border-radius: 8px;
+  background: var(--lav);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 300ms var(--ease);
 }
-.space .more:hover,
-.space .more:focus-visible {
-  background: #fff;
-  color: #000;
+.row .caret {
+  width: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: width 260ms var(--ease), opacity 200ms var(--ease);
+}
+.row .label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.row .count {
+  flex: none;
+  font-weight: 400;
+  margin-left: 16px;
+  color: var(--muted);
+  transition: color 200ms var(--ease);
+}
+.row:hover::before,
+.row:focus-visible::before {
+  transform: scaleX(1);
+}
+.row:hover .caret,
+.row:focus-visible .caret {
+  width: 1.1em;
+  opacity: 1;
+}
+.row:hover,
+.row:focus-visible,
+.row:hover .count,
+.row:focus-visible .count,
+.row.is-lit,
+.row.is-lit .count {
+  color: var(--on-lav);
+}
+.row:focus-visible {
   outline: none;
 }
-.arrow {
-  display: block;
-  animation: bob 1.8s ease-in-out infinite;
+.row:active::before {
+  background: #9a7cf5;
 }
-@keyframes bob {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(5px); }
+.row--first .label {
+  color: var(--lav-ink);
+}
+/* a clicked row on its way out: the same fill as a background (see TermLink), for the genie's snapshot */
+.row[data-picked] {
+  transition: none;
+  color: var(--on-lav);
+  background: linear-gradient(var(--lav), var(--lav)) 0 3px / 100% calc(100% - 6px) no-repeat;
+}
+.row[data-picked]::before {
+  visibility: hidden;
+}
+.row[data-picked] .caret {
+  transition: none;
+  width: 1.1em;
+  opacity: 1;
+}
+.row[data-picked] .count,
+.row[data-picked] .label {
+  transition: none;
+  color: var(--on-lav);
+}
+.row--first:hover .label,
+.row--first:focus-visible .label {
+  color: var(--on-lav);
 }
 
-/* Landing: about section reveal */
-.rv {
-  opacity: 0;
-  transform: translateY(18px);
-  transition:
-    opacity 700ms cubic-bezier(0.2, 0.7, 0.2, 1),
-    transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  margin-top: 32px;
+  font-size: 15px;
+  color: var(--muted);
 }
-.in .rv {
+
+/* small one-colour icons that sit in front of a link's label */
+.icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  flex: none;
+}
+.links .ul {
+  gap: 7px;
+}
+.links .ul .icon {
+  width: 15px;
+  height: 15px;
+  transition: color 160ms var(--ease);
+}
+.links .ul:hover .icon {
+  color: var(--lav-ink);
+}
+.links .ul .arrow {
+  margin-left: -3px;
+}
+
+/* the theme toggle: a quiet round button in the top-right corner of every page */
+.theme-toggle {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 160ms var(--ease), background-color 160ms var(--ease), border-color 160ms var(--ease);
+}
+.theme-toggle:hover {
+  color: var(--ink);
+  background: var(--lav-wash);
+  border-color: var(--rule);
+}
+.theme-toggle .icon {
+  width: 18px;
+  height: 18px;
+  grid-area: 1 / 1;
+  transition: transform 300ms var(--ease), opacity 200ms var(--ease);
+}
+/* the moon shows in light (it takes you to dark), the sun in dark */
+.theme-toggle__sun {
+  opacity: 0;
+  transform: rotate(-90deg) scale(0.6);
+}
+:root[data-theme="dark"] .theme-toggle__moon {
+  opacity: 0;
+  transform: rotate(90deg) scale(0.6);
+}
+:root[data-theme="dark"] .theme-toggle__sun {
   opacity: 1;
   transform: none;
 }
-.rule {
-  transform: scaleX(0);
-  transform-origin: left center;
-  transition: transform 900ms cubic-bezier(0.6, 0, 0.2, 1);
-}
-.in .rule {
-  transform: scaleX(1);
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .theme-toggle__moon {
+    opacity: 0;
+    transform: rotate(90deg) scale(0.6);
+  }
+  :root:not([data-theme="light"]) .theme-toggle__sun {
+    opacity: 1;
+    transform: none;
+  }
 }
 
-.space .soc {
-  display: flex;
+/* the underline that draws on hover, used for every inline link */
+.ul {
+  color: var(--ink);
+  text-decoration: none;
+  background: linear-gradient(var(--lav), var(--lav)) 0 100% / 0% 2px no-repeat;
+  transition: background-size 260ms var(--ease);
+  padding-bottom: 1px;
+}
+.ul:hover,
+.ul:focus-visible {
+  background-size: 100% 2px;
+}
+.links .ul {
+  color: var(--muted);
+  display: inline-flex;
   align-items: center;
+  min-height: 44px;
+  background-position: 0 calc(100% - 10px);
+}
+.links .ul:hover {
+  color: var(--ink);
+}
+
+/* ------------------------------------------------------------ entries (work, projects) */
+
+.entries {
+  list-style: none;
+  padding: 0;
+  margin-top: 48px;
+}
+.entry {
+  padding: 28px 0;
+  border-top: 1px solid var(--rule);
+  scroll-margin-top: 24px;
+}
+.entry:target {
+  background: linear-gradient(90deg, var(--lav-wash), transparent 70%);
+  margin: 0 -16px;
+  padding-inline: 16px;
+  border-radius: 8px;
+}
+.entry__head {
+  display: flex;
+  align-items: baseline;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px 0;
-  border-bottom: 1px solid var(--line);
-  color: var(--fg);
-  text-decoration: none;
-  transition:
-    background-color 80ms linear,
-    color 80ms linear,
-    padding 180ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
-.space .soc:hover,
-.space .soc:focus-visible {
-  background: #fff;
-  color: #000;
-  outline: none;
-  padding-left: 16px;
-  padding-right: 16px;
+.entry__name {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
 }
-.soc-note {
-  color: var(--dim);
-  font-size: 13px;
-  text-align: right;
-  overflow-wrap: anywhere;
-}
-
-/* Anything that inverts on hover takes its accents and muted text with it */
-.space .opt:hover .caret,
-.space .opt:focus-visible .caret,
-.space .more:hover .arrow,
-.space .more:focus-visible .arrow,
-.space .soc:hover .caret,
-.space .soc:focus-visible .caret,
-.space .soc:hover .soc-note,
-.space .soc:focus-visible .soc-note,
-.space .back:hover .caret,
-.space .back:focus-visible .caret,
-.space .chip:hover .caret,
-.space .chip:focus-visible .caret {
-  color: #000;
-}
-
-/* Experiences / projects */
-.space .back {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 16px;
-  margin-left: -16px;
-  color: var(--fg);
-  text-decoration: none;
-  transform-origin: left center;
-  transition:
-    background-color 80ms linear,
-    color 80ms linear,
-    transform 180ms cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-.space .back:hover,
-.space .back:focus-visible {
-  background: #fff;
-  color: #000;
-  outline: none;
-  transform: scale(1.04);
-}
-
-.entry {
-  border: 1px solid var(--edge);
-  background: rgba(0, 0, 0, 0.85);
-  transition:
-    border-color 160ms linear,
-    transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-.entry:hover {
-  transform: translateX(6px);
-  border-color: var(--edge-strong);
-}
-
-.tag {
-  font-size: 12px;
-  padding: 4px 10px;
-  border: 1px solid var(--edge-strong);
-  color: var(--tag);
-}
-
-.space .chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  padding: 4px 10px;
-  border: 1px solid var(--edge-strong);
-  color: var(--fg);
-  text-decoration: none;
-  transition:
-    background-color 80ms linear,
-    color 80ms linear;
-}
-.space .chip:hover,
-.space .chip:focus-visible {
-  background: #fff;
-  color: #000;
-  outline: none;
-}
-
-.highlights {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 13px;
-  line-height: 1.7;
+.entry__dates {
+  flex: none;
   color: var(--muted);
 }
-.highlights li {
-  display: flex;
-  gap: 10px;
+.entry__role {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 16px;
 }
-.highlights li::before {
-  content: "-";
-  color: var(--accent);
-  flex: none;
+.entry__points {
+  margin-top: 14px;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--ink-soft);
 }
-
-.deck-btn {
-  width: 44px;
-  height: 44px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--edge-strong);
-  background: #000;
-  color: var(--fg);
-  font: inherit;
-  cursor: pointer;
-  transition:
-    background-color 80ms linear,
-    color 80ms linear;
+.entry__points li {
+  position: relative;
+  padding-left: 22px;
+  text-wrap: pretty;
 }
-.deck-btn:hover,
-.deck-btn:focus-visible {
-  background: #fff;
-  color: #000;
-  outline: none;
+.entry__points li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.72em;
+  width: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--lav);
 }
-
-/* Skills: install terminal */
-.term {
-  display: flex;
-  flex-direction: column;
-}
-.entry.term:hover {
-  transform: none;
-}
-.term-bar {
+.entry__links {
   display: flex;
   flex-wrap: wrap;
-  border-bottom: 1px solid var(--edge);
+  gap: 4px 20px;
+  margin-top: 12px;
+  font-size: 15px;
 }
-.term-tab,
-.term-copy {
+.entry__links .ul {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  background-position: 0 calc(100% - 6px);
+  color: var(--lav-ink);
+}
+.entry__shots {
+  display: grid;
+  grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.entry__shots img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 8px;
+  background: var(--shot-bg);
+  outline: 1px solid var(--shot-line);
+  outline-offset: -1px;
+}
+.entry__shots--1 {
+  max-width: 360px;
+}
+
+
+/* ------------------------------------------------------------ /skills */
+
+.install {
+  margin-top: 36px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.install__bar {
+  display: flex;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--rule);
+}
+.install__tab,
+.install__copy {
   min-height: 44px;
   padding: 0 16px;
   border: 0;
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 13px;
-  text-transform: lowercase;
+  font-size: 15px;
   cursor: pointer;
-  transition:
-    background-color 80ms linear,
-    color 80ms linear;
+  transition: color 160ms var(--ease), background-color 160ms var(--ease);
 }
-.term-tab.on {
-  color: var(--fg);
-  box-shadow: inset 0 -2px 0 var(--accent);
+.install__tab[aria-selected="true"] {
+  color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--lav);
 }
-.term-copy {
+.install__tab:hover,
+.install__copy:hover {
+  color: var(--ink);
+  background: var(--lav-wash);
+}
+.install__copy {
   margin-left: auto;
-  color: var(--tag);
+  color: var(--lav-ink);
 }
-.term-tab:hover,
-.term-tab:focus-visible,
-.term-copy:hover,
-.term-copy:focus-visible {
-  background: #fff;
-  color: #000;
-  outline: none;
-}
-.term-body {
+.install__body {
   margin: 0;
-  padding: 20px clamp(16px, 3vw, 24px);
-  font: inherit;
+  padding: 18px 16px;
+  overflow-x: auto;
   font-size: 13px;
   line-height: 1.9;
-  color: var(--fg-soft);
-  overflow-x: auto;
-  white-space: pre;
+}
+.install__body .p {
+  color: var(--lav-ink);
+  user-select: none;
+}
+@media (max-width: 520px) {
+  .install__tab,
+  .install__copy {
+    padding: 0 11px;
+    font-size: 14px;
+  }
+  .install__body {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .install__body > div {
+    padding-left: 1.3em;
+    text-indent: -1.3em;
+  }
 }
 
-/* Skills: bye-bye pipeline */
 .chain {
-  margin: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 10px;
-  font-size: 13px;
+  gap: 6px 8px;
+  margin-top: 12px;
+  font-size: 14px;
+  color: var(--muted);
 }
 .chain a,
-.chain-self {
-  padding: 4px 10px;
-  border: 1px solid var(--edge-strong);
+.chain span.self {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  color: var(--ink);
   text-decoration: none;
+  transition: border-color 160ms var(--ease), background-color 160ms var(--ease);
 }
-.chain-self {
-  color: var(--muted);
+.chain a:hover {
+  border-color: var(--lav);
+  background: var(--lav-wash);
+}
+.chain span.self {
   border-style: dashed;
+  color: var(--muted);
 }
-.space .chain a:hover,
-.space .chain a:focus-visible {
-  background: #fff;
-  color: #000;
-  outline: none;
-}
+
+/* ------------------------------------------------------------ one entrance, once */
 
 .rise {
-  opacity: 0;
-  animation: rise 700ms cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+  animation: rise 640ms var(--ease) both;
+  animation-delay: calc(min(var(--i, 0), 6) * 45ms);
 }
 @keyframes rise {
-  from { opacity: 0; transform: translateY(14px); }
-  to { opacity: 1; transform: none; }
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 
-/* Entry transition: two lids part along a glowing seam */
-.lid {
-  position: fixed;
-  left: 0;
-  right: 0;
-  height: 50vh;
-  background: #000;
-  z-index: 50;
-  pointer-events: none;
-  animation: 0.65s cubic-bezier(0.7, 0, 0.2, 1) 0.32s forwards;
-}
-.lid-top {
-  top: 0;
-  animation-name: lidup;
-}
-.lid-bot {
-  bottom: 0;
-  animation-name: liddown;
-}
-@keyframes lidup {
-  to { transform: translateY(-100%); visibility: hidden; }
-}
-@keyframes liddown {
-  to { transform: translateY(100%); visibility: hidden; }
-}
-.seam {
-  position: fixed;
-  left: 0;
-  right: 0;
-  top: 50vh;
-  height: 2px;
-  margin-top: -1px;
-  z-index: 51;
-  pointer-events: none;
-  background: var(--accent);
-  box-shadow: 0 0 12px var(--accent);
-  transform: scaleX(0);
-  animation: seam 0.95s cubic-bezier(0.6, 0, 0.2, 1) forwards;
-}
-@keyframes seam {
-  0% { transform: scaleX(0); opacity: 1; }
-  33% { transform: scaleX(1); opacity: 1; }
-  55% { transform: scaleX(1); opacity: 1; }
-  100% { transform: scaleX(1); opacity: 0; visibility: hidden; }
+@media (max-width: 520px) {
+  body {
+    font-size: 16px;
+  }
+  .title {
+    font-size: 26px;
+  }
+  .lede {
+    font-size: 17px;
+  }
+  .row {
+    font-size: 16px;
+  }
+  .entry__head {
+    flex-direction: column;
+    gap: 0;
+  }
+  .entry__dates {
+    order: 2;
+    margin-top: 2px;
+  }
+  .entry__shots {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* four contact links: a tidy two-by-two on a phone instead of a ragged wrap */
+  .links {
+    display: grid;
+    grid-template-columns: repeat(2, max-content);
+    gap: 0 36px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .float,
-  .tw,
   .cursor,
-  .arrow,
   .rise {
     animation: none;
-    opacity: 1;
   }
-  .space .opt:hover,
-  .space .opt:focus-visible,
-  .space .back:hover,
-  .space .back:focus-visible,
-  .entry:hover {
-    transform: none;
-  }
-  .rv,
-  .rule {
-    opacity: 1;
-    transform: none;
+  .row::before,
+  .row .caret,
+  .ul,
+  .back .caret {
     transition: none;
   }
-  .lid,
-  .seam {
+}
+
+.redirect {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+}
+
+/* ------------------------------------------------------------ home: the glass terminal */
+/* The same markup is the plain page by default (phones, tablets, touch). On a wide screen with a mouse the page
+   becomes a thick slab of glass (front face = the page, five faces behind it) floating over a lavender liquid form. */
+.glass__face,
+.glass__bar,
+.glass__cmd,
+.glass__glare,
+.glass-stage {
+  display: none;
+}
+
+@media (min-width: 900px) and (hover: hover) and (pointer: fine) {
+  .glass-stage {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+  }
+  /* the page never scrolls around the terminal; its output scrolls inside it */
+  body:has(.glass) {
+    overflow: hidden;
+  }
+  .glass {
+    --t: 120px; /* how thick the slab is */
+    --gm: max(40px, 8vh); /* the space above and below the window */
+    position: relative;
+    z-index: 1;
+    width: min(100% - 40px, 680px);
+    margin: var(--gm) auto;
+    transform-style: preserve-3d;
+    transform: perspective(1600px) translateY(var(--fy, 0)) rotateX(var(--rx, 3deg)) rotateY(var(--ry, -7deg));
+    /* a little left of centre, so the window and the liquid beside it are centred together */
+    translate: -4vw 0;
+  }
+  .glass::after {
+    /* the soft shadow it casts on the page */
+    content: "";
+    position: absolute;
+    left: 8%;
+    right: 8%;
+    bottom: -60px;
+    height: 60px;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, rgb(91 63 214 / 0.28), transparent);
+    filter: blur(14px);
+    transform: translateZ(calc(var(--t) * -1)) rotateX(80deg);
+    pointer-events: none;
+  }
+  .glass__face {
+    display: block;
+    position: absolute;
+    pointer-events: none;
+    border-radius: 18px;
+  }
+  /* the edges: acrylic seen side-on is denser than its face, a bright lip at the front, deepening toward the back */
+  .glass__face--top,
+  .glass__face--bottom,
+  .glass__face--left,
+  .glass__face--right {
+    border-radius: 4px;
+    background:
+      linear-gradient(var(--edge-dir, 180deg), var(--glass-lip) 0 3px, transparent 3px),
+      linear-gradient(var(--edge-dir, 180deg), var(--glass-edge-1), var(--glass-edge-2) 40%, var(--glass-edge-3) 80%, var(--glass-edge-2));
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.5);
+  }
+  .glass__face--top {
+    left: 14px;
+    right: 14px;
+    top: 0;
+    height: var(--t);
+    transform-origin: top center;
+    transform: rotateX(-90deg);
+  }
+  .glass__face--bottom {
+    --edge-dir: 0deg;
+    left: 14px;
+    right: 14px;
+    bottom: 0;
+    height: var(--t);
+    transform-origin: bottom center;
+    transform: rotateX(90deg);
+  }
+  .glass__face--left {
+    --edge-dir: 270deg;
+    top: 14px;
+    bottom: 14px;
+    left: 0;
+    width: var(--t);
+    transform-origin: left center;
+    transform: rotateY(90deg);
+  }
+  .glass__face--right {
+    --edge-dir: 90deg;
+    top: 14px;
+    bottom: 14px;
+    right: 0;
+    width: var(--t);
+    transform-origin: right center;
+    transform: rotateY(-90deg);
+  }
+  .glass__face--back {
+    inset: 0;
+    transform: translateZ(calc(var(--t) * -1));
+    background: linear-gradient(135deg, var(--glass-back-a), var(--glass-back-b));
+    border: 1px solid rgb(255 255 255 / 0.6);
+    box-shadow: 0 50px 90px -30px rgb(91 63 214 / 0.45);
+  }
+  .glass__front {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: min(800px, calc(100svh - 2 * var(--gm)));
+    margin: 0;
+    padding: 0;
+    border-radius: 18px;
+    background: linear-gradient(135deg, var(--glass-a), var(--glass-b));
+    /* dense, heavily frosted glass: the liquid behind reads as a soft glow, never as a shape behind the words */
+    -webkit-backdrop-filter: blur(20px) saturate(170%);
+    backdrop-filter: blur(20px) saturate(170%);
+    border: 1px solid var(--glass-line);
+    box-shadow: inset 0 1px 0 var(--glass-lip), inset 0 -1px 0 rgb(167 139 250 / 0.3);
+    overflow: hidden;
+  }
+  /* Firefox (and Zen, built on it) does not blur behind an element inside a 3D-transformed slab, so there the
+     liquid and the slab's own edges would show sharp through the words. It gets the same tint, laid over the
+     slab's back pane and the page colour: solid glass that needs no blur. */
+  @supports (-moz-appearance: none) {
+    .glass__front {
+      background:
+        linear-gradient(135deg, var(--glass-a), var(--glass-b)),
+        linear-gradient(135deg, var(--glass-back-a), var(--glass-back-b)),
+        var(--bg);
+    }
+  }
+  .glass__bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 14px 18px;
+    border-bottom: 1px solid rgb(167 139 250 / 0.22);
+    background: var(--glass-bar);
+    font: 12px/1 "JetBrains Mono", monospace;
+    color: var(--muted);
+  }
+  .glass__bar i {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: rgb(167 139 250 / 0.35);
+    border: 1px solid rgb(167 139 250 / 0.5);
+  }
+  .glass__bar span {
+    margin: 0 auto;
+    transform: translateX(-24px);
+  }
+  .glass__cmd {
+    display: block;
+    margin: 22px 0 8px;
+    font: 13px/1 "JetBrains Mono", monospace;
+    color: var(--muted);
+  }
+  .glass__cmd b {
+    font-weight: 400;
+    color: var(--lav-ink);
+  }
+  /* the output: scrolls inside the window like a real terminal */
+  .glass__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 32px 40px 40px;
+    scrollbar-width: thin;
+    scrollbar-color: rgb(167 139 250 / 0.55) transparent;
+  }
+  .glass__body > main.page {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+  }
+  /* groups (who, the menu, contact; a page's title, its list): more air between groups than inside them */
+  .glass__body .glass__cmd {
+    margin-top: 44px;
+  }
+  .glass__body main > .glass__cmd:first-child {
+    margin-top: 0;
+  }
+  .glass__body .glass__cmd + .entries {
+    margin-top: 8px;
+  }
+  .glass__front .lede {
+    margin-top: 16px;
+    max-width: 520px; /* about 58 characters a line */
+  }
+  /* the input line under the output */
+  .glass__prompt {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 46px;
+    margin: 0;
+    padding: 0 40px;
+    border-top: 1px solid rgb(167 139 250 / 0.22);
+    background: var(--glass-bar);
+    font: 13px/1 "JetBrains Mono", monospace;
+    color: var(--ink);
+  }
+  .glass__prompt b {
+    font-weight: 400;
+    color: var(--lav-ink);
+  }
+  .glass__ghost {
+    color: var(--muted);
+    opacity: 0.75;
+  }
+  .glass__prompt .glass__caret {
+    margin-left: -6px;
+  }
+  /* the transition. On the click the window pours out of the slab into the liquid (genie.ts: a picture of the
+     window, drawn on one canvas in thin slices, from where the tilted window stood along a funnel), and the slab's
+     edges, left behind, fade where they stand. */
+  .glass__face,
+  .glass::after,
+  .glass__glare {
+    transition: opacity 260ms var(--ease);
+  }
+  .glass[data-focus] .glass__face,
+  .glass[data-focus]::after,
+  .glass[data-focus] .glass__glare {
+    opacity: 0;
+  }
+  /* arriving (coming home): the window is pouring back out of the liquid on the genie's canvas, so the real one
+     is hidden from the first frame, with the slab's edges, until it lands; then they fade in where they stand */
+  .glass[data-arriving] .glass__front {
+    opacity: 0; /* (not hidden: its picture may be taken now, see genie.ts, prepareNow) */
+    pointer-events: none; /* and no row lights up under the pointer meanwhile */
+  }
+  .glass[data-arriving] .glass__face,
+  .glass[data-arriving]::after {
+    opacity: 0;
+    transition: none; /* gone at once (they must not show, fading, before the window arrives); in, they fade */
+  }
+  /* the back pane's tint leaves with the window (it is in the window's picture) */
+  .glass[data-focus] .glass__face--back {
+    transition: none;
+  }
+  .genie {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 4;
+    pointer-events: none;
+  }
+  .glass__pin {
+    position: absolute;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+  }
+  .glass__pin[data-pin="tl"] {
+    top: -1px;
+    left: -1px;
+  }
+  .glass__pin[data-pin="tr"] {
+    top: -1px;
+    right: -1px;
+  }
+  .glass__pin[data-pin="br"] {
+    bottom: -1px;
+    right: -1px;
+  }
+  .glass__pin[data-pin="bl"] {
+    bottom: -1px;
+    left: -1px;
+  }
+  .glass[data-on] {
+    animation: crt-on 720ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  @keyframes crt-on {
+    0% {
+      scale: 0 0.008;
+      opacity: 0;
+      filter: brightness(2.4);
+    }
+    35% {
+      scale: 1 0.008;
+      opacity: 1;
+      filter: brightness(1.8);
+    }
+    100% {
+      scale: 1 1;
+    }
+  }
+  /* the projects: most of a screen each, so the floating droplets have time to become each one, with the next
+     project's name in sight below (ProjectForms). The one in the middle of the screen is lit; the others dim but
+     stay readable, so it reads as a list you are moving through. */
+  .entries--scenes .entry {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 62vh;
+    border-top: 0; /* the space is the separator */
+  }
+  .entries--scenes .entry > * {
+    transition: opacity 450ms var(--ease);
+  }
+  .entries--scenes[data-live] .entry:not([data-active]) > * {
+    opacity: 0.3;
+  }
+  /* where you are among them: every project in the left margin, the current one lit; click to go */
+  .scenes-index {
     display: none;
   }
-  html {
-    scroll-behavior: auto;
+  /* the plain pages sit over the floating forms; leaving, they fade up and out */
+  .paper {
+    position: relative;
+    z-index: 1;
+  }
+  /* a frosted band the width of the text, behind it at full height: droplets drifting behind the words go soft */
+  .paper::before {
+    content: "";
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    z-index: -1;
+    width: min(100%, calc(var(--col) + 160px));
+    transform: translateX(-50%);
+    pointer-events: none;
+    background: color-mix(in oklab, var(--bg) 50%, transparent);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
+    backdrop-filter: blur(16px) saturate(140%);
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 72px, #000 calc(100% - 72px), transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 72px, #000 calc(100% - 72px), transparent);
+  }
+  .paper[data-leaving="fade"] > main {
+    animation: page-out 200ms cubic-bezier(0.6, 0, 0.8, 0.4) forwards; /* transition.ts, LEAVE */
+  }
+  /* pouring into the liquid (page-genie.ts): the page is a picture on the genie's canvas now, the real one hidden
+     (and the projects index fades where it stands: terminal.tsx); the frosted band fades too */
+  .paper[data-leaving="genie"] > main {
+    visibility: hidden;
+  }
+  .paper::before {
+    transition: opacity 260ms var(--ease);
+  }
+  .paper[data-leaving]::before {
+    opacity: 0;
+  }
+  @keyframes page-out {
+    to {
+      transform: translateY(-16px);
+      opacity: 0;
+    }
+  }
+  /* keep the floating forms quiet behind reading text */
+  .glass-stage {
+    transition: opacity 600ms var(--ease);
+  }
+  .glass-stage[data-mode="burst"] {
+    opacity: 0.85;
+  }
+  .glass__caret {
+    display: inline-block;
+    width: 0.6em;
+    height: 1.1em;
+    margin-left: 2px;
+    vertical-align: -0.2em;
+    background: var(--lav);
+    animation: blink 1s steps(1) infinite;
+  }
+  .glass__front .menu {
+    margin-top: 4px;
+  }
+  .glass__front .links {
+    margin-top: 36px;
+  }
+  .glass__glare {
+    display: block;
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    background: radial-gradient(520px 260px at var(--gx, 50%) var(--gy, 50%), var(--glass-glare), transparent 70%);
+    /* (a plain wash of light, not a blend mode: blending inside the 3D slab costs an extra pass every frame) */
+  }
+}
+
+/* the projects index (ProjectForms): only where there is a margin wide enough for it */
+@media (min-width: 1200px) and (hover: hover) and (pointer: fine) {
+  .scenes-index {
+    display: block;
+    position: fixed;
+    top: 50%;
+    left: max(20px, calc((100vw - var(--col)) / 2 - 300px));
+    z-index: 2;
+    width: 250px;
+    padding: 14px 8px 10px;
+    border-radius: 12px;
+    translate: 0 -50%; /* (not transform, which its entrance animates) */
+    background: color-mix(in oklab, var(--bg) 55%, transparent);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
+    backdrop-filter: blur(16px) saturate(140%);
+  }
+  .scenes-index__count {
+    margin: 0 0 8px;
+    padding: 0 10px;
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+  }
+  .scenes-index ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .scenes-index a {
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    font: 500 13px/1.3 "JetBrains Mono", ui-monospace, monospace;
+    color: var(--muted);
+    text-decoration: none;
+    transition: color 200ms var(--ease), background-color 200ms var(--ease);
+  }
+  .scenes-index a span {
+    font-size: 11px;
+    opacity: 0.7;
+  }
+  .scenes-index a:hover {
+    color: var(--ink);
+  }
+  .scenes-index a[aria-current] {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  /* a lavender tick beside the current one */
+  .scenes-index a::before {
+    content: "";
+    position: absolute;
+    left: -2px;
+    top: 50%;
+    width: 3px;
+    height: 0;
+    border-radius: 2px;
+    background: var(--lav);
+    transform: translateY(-50%);
+    transition: height 300ms var(--ease);
+  }
+  .scenes-index a[aria-current]::before {
+    height: 16px;
   }
 }

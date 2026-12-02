@@ -34,3 +34,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# design working files (review screenshots, exploration mockups, caches): evidence, not the site
+/.impeccable/review/
+/.impeccable/mocks/
+/.impeccable/hook.cache.json

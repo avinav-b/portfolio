@@ -2,16 +2,17 @@
 
 import { useEffect } from "react";
 
+// The site is a static export, so old routes redirect in the page.
 export default function Redirect({ to }: { to: string }) {
   useEffect(() => {
     window.location.replace(to);
   }, [to]);
 
   return (
-    <main className="space" style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
+    <main className="redirect">
       <meta httpEquiv="refresh" content={`0; url=${to}`} />
-      <a href={to}>
-        <span className="accent">&gt;</span> redirecting…
+      <a className="ul" href={to}>
+        taking you there…
       </a>
     </main>
   );
