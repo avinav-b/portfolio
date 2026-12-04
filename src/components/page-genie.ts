@@ -8,6 +8,8 @@
 //                  projects that are dimmed on screen are dimmed on it too, and the frosted band's tint is laid
 //                  under it. Null if there is no picture yet: the page then just fades.
 import { warmFonts } from "./genie";
+import { SNAPSHOT_STYLES } from "./snapshot-styles";
+import { idleFor } from "./pace";
 
 const ratio = () => Math.min(devicePixelRatio || 1, 1.5);
 const idle = (f: () => void) =>
@@ -46,6 +48,7 @@ async function capture(main: HTMLElement): Promise<HTMLCanvasElement | null> {
     const [{ toCanvas }, fontEmbedCSS] = await Promise.all([import("html-to-image"), warmFonts()]);
     return await toCanvas(copy, {
       pixelRatio: ratio(),
+      includeStyleProperties: SNAPSHOT_STYLES, // (only what the site is drawn with: snapshot-styles.ts)
       width: copy.offsetWidth,
       height: copy.offsetHeight,
       fontEmbedCSS,
@@ -65,6 +68,7 @@ export function preparePage(main: HTMLElement) {
   preparing = main;
   const attempt = async () => {
     if (!main.isConnected || preparing !== main) return;
+    if (!idleFor(1000)) return void setTimeout(() => idle(attempt), 500); // (not mid-scroll or mid-gesture)
     const moving = main
       .getAnimations({ subtree: true })
       .filter((a) => a.playState === "running" && a.effect?.getTiming().iterations !== Infinity);
@@ -80,6 +84,9 @@ export function preparePage(main: HTMLElement) {
   idle(attempt);
 }
 
+let pageSnapCanvas: HTMLCanvasElement | null = null;
+let pageSnapCtx: CanvasRenderingContext2D | null = null;
+
 // The page as it is on screen right now, ready to pour: the part in view, dimmed as it is, on the band's tint.
 export function pageSnapshot(main: HTMLElement) {
   if (page?.key !== keyOf(main)) return null;
@@ -88,34 +95,48 @@ export function pageSnapshot(main: HTMLElement) {
   if (bottom - top < 40) return null;
   const k = page.image.width / main.offsetWidth; // picture pixels per css pixel
   const w = main.offsetWidth, h = bottom - top;
-  const out = document.createElement("canvas");
-  out.width = Math.round(w * k);
-  out.height = Math.round(h * k);
-  const ctx = out.getContext("2d")!;
-  ctx.drawImage(page.image, 0, (top - r.top) * k, w * k, h * k, 0, 0, out.width, out.height);
+  const pw = Math.round(w * k), ph = Math.round(h * k);
+  if (!pageSnapCanvas) {
+    pageSnapCanvas = document.createElement("canvas");
+    pageSnapCtx = pageSnapCanvas.getContext("2d")!;
+  }
+  if (pageSnapCanvas.width !== pw || pageSnapCanvas.height !== ph) {
+    pageSnapCanvas.width = pw;
+    pageSnapCanvas.height = ph;
+  }
+  const out = pageSnapCanvas;
+  const ctx = pageSnapCtx!;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = "copy";
+  ctx.drawImage(page.image, 0, (top - r.top) * k, w * k, h * k, 0, 0, pw, ph);
+  ctx.globalCompositeOperation = "source-over";
   ctx.scale(k, k);
-  // the projects dimmed on screen (the page's own opacity, 0.3), dimmed here too: their pixels faded in place
-  main.querySelectorAll<HTMLElement>("[data-live] .entry:not([data-active])").forEach((e) => {
-    const er = e.getBoundingClientRect();
-    const op = parseFloat(getComputedStyle(e.firstElementChild ?? e).opacity) || 1;
-    if (op >= 0.99 || er.bottom < top || er.top > bottom) return;
-    // (clipped to the project: destination-in would otherwise clear everything else)
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, er.top - top, w, er.height);
-    ctx.clip();
-    ctx.globalCompositeOperation = "destination-in";
-    ctx.fillStyle = `rgba(0,0,0,${op})`;
-    ctx.fillRect(0, er.top - top, w, er.height);
-    ctx.restore();
-  });
-  // the frosted band's tint under the words (its blur is the genie canvas's own backdrop)
+  // the projects dimmed on screen (the page's own opacity, 0.7), dimmed here too: their pixels faded in place
+  const dimmed = main.querySelectorAll<HTMLElement>("[data-live] .entry:not([data-active])");
+  if (dimmed.length) {
+    dimmed.forEach((e) => {
+      const er = e.getBoundingClientRect();
+      const op = parseFloat(getComputedStyle(e.firstElementChild ?? e).opacity) || 1;
+      if (op >= 0.99 || er.bottom < top || er.top > bottom) return;
+      // (clipped to the project: destination-in would otherwise clear everything else)
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, er.top - top, w, er.height);
+      ctx.clip();
+      ctx.globalCompositeOperation = "destination-in";
+      ctx.fillStyle = `rgba(0,0,0,${op})`;
+      ctx.fillRect(0, er.top - top, w, er.height);
+      ctx.restore();
+    });
+  }
+  // the frosted band's tint under the words
   const paper = main.parentElement;
   const band = paper ? getComputedStyle(paper, "::before") : null;
   if (band && band.backgroundColor) {
     ctx.globalCompositeOperation = "destination-over";
     ctx.fillStyle = band.backgroundColor;
     ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = "source-over";
   }
   return {
     image: out,
@@ -126,6 +147,5 @@ export function pageSnapshot(main: HTMLElement) {
       bl: { x: r.left, y: bottom },
     },
     size: { w, h },
-    backdrop: band?.backdropFilter && band.backdropFilter !== "none" ? band.backdropFilter : "",
   };
 }

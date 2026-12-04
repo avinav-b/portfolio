@@ -1,47 +1,39 @@
+import { FONT_FACES } from "./fonts";
+import { SNAPSHOT_STYLES } from "./snapshot-styles";
+import { idleFor } from "./pace";
+import { getGlarePos } from "./glass-scene";
+
 // The macOS "genie" minimize, for the home terminal: the window bends into a funnel and pours into the liquid.
 //   prepare():  ahead of time, while the page is idle, the terminal is drawn into an image (html-to-image);
 //   snapshot(): on the click, the picked row, the command and the glare are painted onto a copy of that image;
-//   genie():    every frame, that image is cut into 2px vertical slices on one canvas, each drawn where the window
-//               has it: at first exactly where the tilted window stood (its corners, read off the page), then
-//               along the funnel to the liquid, which may still be moving. The canvas blurs what is behind it
-//               within the window's outline, like the glass did. One requestAnimationFrame loop on the wall clock.
+//   genie():    every frame, that image is drawn in vertical slices on a tightly-bounded canvas, at first exactly
+//               where the tilted window stood (its corners, read off the page), then along the funnel to the
+//               liquid, which may still be moving. One requestAnimationFrame loop on the wall clock.
 
-// The page's web fonts as css with the files inlined (a snapshot is an svg image, which cannot fetch them, and the
-// browser will not let the library read Google's stylesheet). Fetched once, ahead of time: warmFonts().
+// The page's fonts as css with the files inlined (a snapshot is an svg image, which cannot fetch them). Built once,
+// ahead of time, from the same files the page uses (fonts.ts), so they come from the browser's cache: warmFonts().
 let fontCSS: Promise<string> | null = null;
 export function warmFonts() {
-  fontCSS ??= (async () => {
-    const link = document.querySelector<HTMLLinkElement>('link[rel="stylesheet"][href*="fonts.googleapis.com"]');
-    if (!link) return "";
-    const css = await (await fetch(link.href)).text();
-    const blocks = css.match(/\/\* latin \*\/\s*@font-face\s*{[^}]*}/g) ?? [];
-    const files = new Map<string, Promise<string>>();
-    const inline = (url: string) => {
-      if (!files.has(url))
-        files.set(
-          url,
-          fetch(url)
-            .then((r) => r.blob())
-            .then(
-              (b) =>
-                new Promise<string>((res) => {
-                  const fr = new FileReader();
-                  fr.onload = () => res(String(fr.result));
-                  fr.readAsDataURL(b);
-                }),
-            ),
-        );
-      return files.get(url)!;
-    };
-    const out = await Promise.all(
-      blocks.map(async (blk) => {
-        const url = blk.match(/url\(([^)]+)\)/)?.[1];
-        return url ? blk.replace(url, await inline(url)) : blk;
-      }),
-    );
-    return out.join("\n");
-  })().catch(() => "");
+  fontCSS ??= Promise.all(
+    FONT_FACES.map(async (f) => {
+      const blob = await (await fetch(f.src)).blob();
+      const url = await new Promise<string>((res) => {
+        const fr = new FileReader();
+        fr.onload = () => res(String(fr.result));
+        fr.readAsDataURL(blob);
+      });
+      return `@font-face { font-family: "${f.family}"; src: url(${url}) format("woff2"); font-weight: 400 600; font-style: normal; }`;
+    }),
+  )
+    .then((faces) => faces.join("\n"))
+    .catch(() => "");
   return fontCSS;
+}
+
+// Quietly pre-load html-to-image and inline font data ahead of prepare(), so capture never waits on I/O.
+export function warmCapture() {
+  void import("html-to-image").catch(() => {});
+  void warmFonts();
 }
 
 // where a node sits inside the window, in layout pixels (its on-screen box would include the window's tilt)
@@ -101,6 +93,7 @@ async function capture(front: HTMLElement): Promise<HTMLCanvasElement | null> {
     ]);
     return await toCanvas(front, {
       pixelRatio: ratio(),
+      includeStyleProperties: SNAPSHOT_STYLES, // (only what the site is drawn with: snapshot-styles.ts)
       width: front.offsetWidth,
       height: front.offsetHeight,
       fontEmbedCSS,
@@ -133,6 +126,7 @@ export function prepare(front: HTMLElement) {
   const later = () => setTimeout(() => idle(attempt), 500);
   const attempt = async () => {
     if (!front.isConnected) return void (preparing = false);
+    if (!idleFor(1000)) return later(); // (not while the pointer is moving or the page scrolling)
     // (the window switching back on, the menu rising in, a row's fill fading out; not the blinking carets)
     const slab = front.closest<HTMLElement>(".glass") ?? front;
     const moving = slab
@@ -202,9 +196,7 @@ function paint(image: HTMLCanvasElement, front: HTMLElement, cmd: string, withRo
   const glare = fs.getPropertyValue("--glass-glare").trim();
   if (glare) {
     const W = front.offsetWidth, H = front.offsetHeight;
-    const at = front.querySelector<HTMLElement>(".glass__glare")?.style;
-    const gx = (parseFloat(at?.getPropertyValue("--gx") ?? "") || 50) / 100;
-    const gy = (parseFloat(at?.getPropertyValue("--gy") ?? "") || 50) / 100;
+    const { x: gx, y: gy } = getGlarePos();
     ctx.save();
     ctx.beginPath();
     ctx.roundRect(0, 0, W, H, parseFloat(fs.borderTopLeftRadius) || 0);
@@ -249,18 +241,34 @@ export async function prepareNow(front: HTMLElement): Promise<boolean> {
   return true;
 }
 
-export async function snapshot(front: HTMLElement, cmd: string): Promise<HTMLCanvasElement | null> {
-  if (base?.key !== keyOf(front)) {
-    // taken now, so it already has the picked row; only the command is missing
-    const image = await capture(front);
-    if (image) paint(image, front, cmd, false);
-    return image;
+let snapCanvas: HTMLCanvasElement | null = null;
+let snapCtx: CanvasRenderingContext2D | null = null;
+
+// Synchronous fast path when the prepared picture is already up to date (avoids allocating a new canvas or
+// yielding a microtask on click).
+export function snapshotSync(front: HTMLElement, cmd: string): HTMLCanvasElement | null {
+  if (base?.key !== keyOf(front)) return null;
+  if (!snapCanvas) {
+    snapCanvas = document.createElement("canvas");
+    snapCtx = snapCanvas.getContext("2d")!;
   }
-  const image = document.createElement("canvas");
-  image.width = base.image.width;
-  image.height = base.image.height;
-  image.getContext("2d")!.drawImage(base.image, 0, 0);
-  paint(image, front, cmd, true);
+  if (snapCanvas.width !== base.image.width || snapCanvas.height !== base.image.height) {
+    snapCanvas.width = base.image.width;
+    snapCanvas.height = base.image.height;
+  }
+  snapCtx!.globalCompositeOperation = "copy";
+  snapCtx!.drawImage(base.image, 0, 0);
+  snapCtx!.globalCompositeOperation = "source-over";
+  paint(snapCanvas, front, cmd, true);
+  return snapCanvas;
+}
+
+export async function snapshot(front: HTMLElement, cmd: string): Promise<HTMLCanvasElement | null> {
+  const ready = snapshotSync(front, cmd);
+  if (ready) return ready;
+  // taken now, so it already has the picked row; only the command is missing
+  const image = await capture(front);
+  if (image) paint(image, front, cmd, false);
   return image;
 }
 
@@ -298,7 +306,9 @@ function homography({ tl, tr, br, bl }: Quad) {
   };
 }
 
-const mix = (p: Pt, q: Pt, t: number): Pt => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
+let genieCanvas: HTMLCanvasElement | null = null;
+let genieCtx: CanvasRenderingContext2D | null = null;
+let genieRun = 0;
 
 // image: the snapshot; quad: the window's corners on screen as it stands; size: its own (untilted) size;
 // target(ms since start): where the liquid's centre is; fade: how far before that centre the window has dissolved
@@ -309,93 +319,196 @@ export function genie(
   target: (elapsed: number) => Pt,
   ms: number,
   fade: number,
-  backdrop: string,
   reverse = false, // played backwards: the window pours out of the liquid and lands where it stands
+  onDone?: () => void,
 ) {
   const W = size.w, H = size.h;
   const k = image.width / W; // image pixels per css pixel
-  const SW = 2; // slice width, css pixels
+  const SW = 4; // slice width, css pixels (2x fewer drawImage calls than 2px; tilted along centerline for smooth edges)
   const N = Math.ceil(W / SW);
   const tip = 4; // half the funnel's height at its end
   const map = homography(quad);
-  // where each slice's left edge stands at the start: top and bottom
-  const top0 = Array.from({ length: N + 1 }, (_, i) => map(Math.min(1, (i * SW) / W), 0));
-  const bot0 = Array.from({ length: N + 1 }, (_, i) => map(Math.min(1, (i * SW) / W), 1));
-  // the same window, untilted, around the same centre: the funnel is worked out on this
   const mid = map(0.5, 0.5);
   const L = mid.x - W / 2, half = H / 2, cy0 = mid.y;
 
-  const dpr = Math.min(devicePixelRatio || 1, 2);
-  const canvas = document.createElement("canvas");
-  canvas.className = "genie";
-  canvas.setAttribute("aria-hidden", "true");
-  canvas.width = Math.round(innerWidth * dpr);
-  canvas.height = Math.round(innerHeight * dpr);
-  canvas.style.setProperty("backdrop-filter", backdrop);
-  canvas.style.setProperty("-webkit-backdrop-filter", backdrop);
-  document.body.appendChild(canvas);
-  const ctx = canvas.getContext("2d")!;
-  ctx.imageSmoothingQuality = "high";
+  // Tight bounding box covering the tilted window, untilted funnel, and moving dock target
+  const tStart = target(0), tMid = target(ms * 0.5), tEnd = target(ms);
+  const pad = 16;
+  const boxX = Math.max(0, Math.floor(Math.min(quad.tl.x, quad.tr.x, quad.br.x, quad.bl.x, L, tStart.x, tMid.x, tEnd.x) - pad));
+  const boxY = Math.max(0, Math.floor(Math.min(quad.tl.y, quad.tr.y, quad.br.y, quad.bl.y, cy0 - half, tStart.y - tip, tMid.y - tip, tEnd.y - tip) - pad));
+  const boxMaxX = Math.min(innerWidth, Math.ceil(Math.max(quad.tl.x, quad.tr.x, quad.br.x, quad.bl.x, L + W + 28, tStart.x, tMid.x, tEnd.x) + pad));
+  const boxMaxY = Math.min(innerHeight, Math.ceil(Math.max(quad.tl.y, quad.tr.y, quad.br.y, quad.bl.y, cy0 + half, tStart.y + tip, tMid.y + tip, tEnd.y + tip) + pad));
+  const boxW = Math.max(1, boxMaxX - boxX);
+  const boxH = Math.max(1, boxMaxY - boxY);
 
+  // Pre-compute each 4px slice boundary's resting corners in local canvas coordinates (zero per-frame allocations)
+  const top0x = new Float64Array(N + 1);
+  const top0y = new Float64Array(N + 1);
+  const bot0x = new Float64Array(N + 1);
+  const bot0y = new Float64Array(N + 1);
+  for (let i = 0; i <= N; i++) {
+    const u = Math.min(1, (i * SW) / W);
+    const tp = map(u, 0), bp = map(u, 1);
+    top0x[i] = tp.x - boxX;
+    top0y[i] = tp.y - boxY;
+    bot0x[i] = bp.x - boxX;
+    bot0y[i] = bp.y - boxY;
+  }
+  const localL = L - boxX;
+  const localCy0 = cy0 - boxY;
+
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const pw = Math.round(boxW * dpr);
+  const ph = Math.round(boxH * dpr);
+  const runId = ++genieRun;
+
+  if (!genieCanvas) {
+    genieCanvas = document.createElement("canvas");
+    genieCanvas.className = "genie";
+    genieCanvas.setAttribute("aria-hidden", "true");
+    genieCtx = genieCanvas.getContext("2d")!;
+  }
+  const canvas = genieCanvas;
+  const ctx = genieCtx!;
+  if (canvas.width !== pw || canvas.height !== ph) {
+    canvas.width = pw;
+    canvas.height = ph;
+  } else {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, pw, ph);
+  }
+  canvas.style.width = `${boxW}px`;
+  canvas.style.height = `${boxH}px`;
+  canvas.style.transform = `translate3d(${boxX}px, ${boxY}px, 0)`;
+  if (!canvas.isConnected) document.body.appendChild(canvas);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "low"; // hardware bilinear: 4-8x faster than high/bicubic during fast motion
+
+  const sh = H * k;
+  const overlap = 0.75 * k;
   const t0 = performance.now();
   let raf = 0;
+  let dirtyX = 0, dirtyY = 0, dirtyW = 0, dirtyH = 0;
+  let finished = false;
+
   const frame = (now: number) => {
     const el = now - t0;
     const p = reverse ? 1 - clamp01(el / ms) : clamp01(el / ms);
     const to = target(el);
+    const toX = to.x - boxX;
+    const toY = to.y - boxY;
     // the funnel ends at the liquid; at first the liquid is still behind the window, so the funnel is worked out
     // to just past the window's edge until it is clear
-    const end = Math.max(to.x, L + W + 24);
-    const reach = end - L;
+    const end = Math.max(toX, localL + W + 24);
+    const reach = end - localL;
     const blend = smooth(0, 0.32, p); // from the window as it stood to its place on the funnel
     const shape = smooth(0, 0.42, p); // the window bends into the funnel
     const s = clamp01((p - 0.1) / 0.9);
     const dx = s * s * (1.6 - 0.6 * s) * reach; // and is drawn along it, faster and faster
+    const oneMinusBlend = 1 - blend;
+    const flatLimit = localL + 0.08 * reach;
+
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    const upper: Pt[] = [], lower: Pt[] = [];
-    for (let i = 0; i < N; i++) {
-      const x = L + i * SW + dx;
-      if (x >= end) break;
-      const x1 = Math.min(x + SW, end);
-      const f = smooth(0.08, 1, (x + SW / 2 - L) / reach) * shape;
-      // dissolving into the liquid at the funnel's end (only once it is a funnel)
-      const alpha = 1 - (1 - clamp01((end - x) / fade)) * f;
+    if (dirtyW > 0 && dirtyH > 0) ctx.clearRect(dirtyX, dirtyY, dirtyW, dirtyH);
+
+    let minPx = pw, minPy = ph, maxPx = 0, maxPy = 0;
+    let i = 0;
+    while (i < N) {
+      const css0 = i * SW;
+      const x0 = localL + css0 + dx;
+      if (x0 >= end) break;
+      const f0 = smooth(0.08, 1, (x0 - localL) / reach) * shape;
+      const alpha = 1 - (1 - clamp01((end - x0) / fade)) * f0;
       if (alpha < 0.01) break;
-      const c = cy0 + (to.y - cy0) * f;
-      const h = half + (tip - half) * f;
-      const tl = mix(top0[i], { x, y: c - h }, blend);
-      const tr = mix(top0[i + 1], { x: x1, y: c - h }, blend);
-      const bl = mix(bot0[i], { x, y: c + h }, blend);
-      const sw = Math.min(SW, W - i * SW) * k, sh = H * k;
-      // the slice's rectangle in the image onto the parallelogram tl, tr, bl (a hair wider, so no seams show)
+
+      // Adaptive stride: wide 24px slices on flat/unbent portions, 8px during gentle bend, 4px in the steep funnel
+      let stride = 1;
+      if (shape < 0.01) {
+        stride = 6;
+      } else if (x0 + 6 * SW <= flatLimit) {
+        stride = 6;
+      } else if (shape < 0.25) {
+        stride = 2;
+      }
+      const nextI = i + stride < N ? i + stride : N;
+      const css1 = nextI < N ? nextI * SW : W;
+      const x1Raw = localL + css1 + dx;
+      const x1 = x1Raw < end ? x1Raw : end;
+      const f1 = smooth(0.08, 1, (x1 - localL) / reach) * shape;
+
+      const c0 = localCy0 + (toY - localCy0) * f0;
+      const h0 = half + (tip - half) * f0;
+      const c1 = localCy0 + (toY - localCy0) * f1;
+      const h1 = half + (tip - half) * f1;
+
+      const ux0 = top0x[i] * oneMinusBlend + x0 * blend;
+      const uy0 = top0y[i] * oneMinusBlend + (c0 - h0) * blend;
+      const lx0 = bot0x[i] * oneMinusBlend + x0 * blend;
+      const ly0 = bot0y[i] * oneMinusBlend + (c0 + h0) * blend;
+
+      const ux1 = top0x[nextI] * oneMinusBlend + x1 * blend;
+      const uy1 = top0y[nextI] * oneMinusBlend + (c1 - h1) * blend;
+      const ly1 = bot0y[nextI] * oneMinusBlend + (c1 + h1) * blend;
+
+      const hMid = (ly0 - uy0 + (ly1 - uy1)) * 0.25;
+      const cyA = (uy0 + ly0) * 0.5;
+      const cyB = (uy1 + ly1) * 0.5;
+      const tlx = ux0, tly = cyA - hMid;
+      const trx = ux1, try_ = cyB - hMid;
+      const blx = lx0, bly = cyA + hMid;
+
+      const sw = (css1 - css0) * k;
       ctx.setTransform(
-        (dpr * (tr.x - tl.x)) / sw,
-        (dpr * (tr.y - tl.y)) / sw,
-        (dpr * (bl.x - tl.x)) / sh,
-        (dpr * (bl.y - tl.y)) / sh,
-        dpr * tl.x,
-        dpr * tl.y,
+        (dpr * (trx - tlx)) / sw,
+        (dpr * (try_ - tly)) / sw,
+        (dpr * (blx - tlx)) / sh,
+        (dpr * (bly - tly)) / sh,
+        dpr * tlx,
+        dpr * tly,
       );
       ctx.globalAlpha = alpha;
-      ctx.drawImage(image, i * SW * k, 0, sw, sh, 0, 0, sw + 0.6 * k, sh);
-      if (alpha > 0.15 && (i % 6 === 0 || i === N - 1)) {
-        upper.push(tl);
-        lower.push(bl);
-      }
+      ctx.drawImage(image, css0 * k, 0, sw, sh, 0, 0, sw + overlap, sh);
+
+      const brx = trx + blx - tlx;
+      const bry = try_ + bly - tly;
+      const xMin = (tlx < blx ? (tlx < trx ? tlx : trx) : (blx < brx ? blx : brx)) * dpr;
+      const xMax = (trx > brx ? (trx > tlx ? trx : tlx) : (brx > blx ? brx : blx)) * dpr;
+      const yMin = (tly < try_ ? tly : try_) * dpr;
+      const yMax = (bly > bry ? bly : bry) * dpr;
+      if (xMin < minPx) minPx = xMin;
+      if (xMax > maxPx) maxPx = xMax;
+      if (yMin < minPy) minPy = yMin;
+      if (yMax > maxPy) maxPy = yMax;
+
+      i = nextI;
     }
     ctx.globalAlpha = 1;
-    // the blur behind the glass, only within the window's outline
-    const outline = upper.concat(lower.reverse());
-    canvas.style.clipPath =
-      outline.length > 2
-        ? `polygon(${outline.map((q) => `${q.x.toFixed(1)}px ${q.y.toFixed(1)}px`).join(",")})`
-        : "polygon(0 0, 0 0, 0 0)";
-    if (el < ms) raf = requestAnimationFrame(frame);
+
+    if (maxPx > minPx && maxPy > minPy) {
+      const m = 4;
+      dirtyX = Math.max(0, Math.floor(minPx - m));
+      dirtyY = Math.max(0, Math.floor(minPy - m));
+      dirtyW = Math.min(pw, Math.ceil(maxPx + m)) - dirtyX;
+      dirtyH = Math.min(ph, Math.ceil(maxPy + m)) - dirtyY;
+    } else {
+      dirtyW = dirtyH = 0;
+    }
+
+    if (el < ms) {
+      raf = requestAnimationFrame(frame);
+    } else if (!finished) {
+      finished = true;
+      onDone?.();
+    }
   };
   frame(t0);
   return () => {
+    finished = true;
     cancelAnimationFrame(raf);
-    canvas.remove();
+    if (genieRun === runId) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, pw, ph);
+      canvas.remove();
+    }
   };
 }

@@ -1,6 +1,7 @@
 import { Fragment, type CSSProperties } from "react";
 import { SKILLS, SKILLS_REPO, type Skill } from "@/content";
 import Back from "@/components/back";
+import PageEnd from "@/components/page-end";
 import Install from "@/components/install";
 import Arrow from "@/components/arrow";
 import BlobForm from "@/components/blob-form";
@@ -15,7 +16,7 @@ export default function SkillsPage() {
       </h1>
       <p className="lede rise" style={{ "--i": 2 } as CSSProperties}>
         the skills i run my coding agents with every day, open source in{" "}
-        <a className="ul" href={SKILLS_REPO} target="_blank" rel="noopener noreferrer">
+        <a className="ul nowrap" href={SKILLS_REPO} target="_blank" rel="noopener noreferrer">
           avinav-b/skills
         </a>
         . they work in claude code, codex, cursor, and anything else that reads agent skills.
@@ -30,6 +31,7 @@ export default function SkillsPage() {
       </ol>
       {/* the droplets float as the marks of the agents these run in */}
       <BlobForm form="agent" />
+      <PageEnd current="/skills" />
     </main>
   );
 }

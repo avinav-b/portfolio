@@ -1,21 +1,22 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { FONT_FACES } from "@/components/fonts";
 import ThemeToggle from "@/components/theme-toggle";
 
-const FONTS =
-  "https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://avinav.dev"),
-  title: "avinav bhandari",
+  title: "avinav bhandari · software engineer",
   description:
-    "avinav bhandari: co-founder of rheely, software engineer at bibliocommons, computer engineering at uoft until may 2027.",
+    "avinav bhandari: software engineer at bibliocommons, co-founder of rheely, computer engineering at uoft until may 2027.",
   icons: { icon: "/favicon.svg" },
+  // the preview image is app/opengraph-image.png (the glass terminal); x uses it too
+  twitter: { card: "summary_large_image", title: "avinav bhandari · software engineer" },
   openGraph: {
     type: "website",
-    title: "avinav bhandari",
+    title: "avinav bhandari · software engineer",
     description:
-      "i build software. co-founder of rheely, software engineer at bibliocommons, and the author of stuntcam.",
+      "i build software. software engineer at bibliocommons, co-founder of rheely, and the author of stuntcam.",
   },
 };
 
@@ -34,9 +35,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME }} />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link rel="stylesheet" href={FONTS} />
+        {/* the two typefaces, from this site, fetched with the page rather than once the css asks (fonts.ts) */}
+        {FONT_FACES.map((f) => (
+          <link key={f.src} rel="preload" href={f.src} as="font" type="font/woff2" crossOrigin="" />
+        ))}
       </head>
       <body>
         <ThemeToggle />

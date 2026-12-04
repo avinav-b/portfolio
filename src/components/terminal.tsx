@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -13,7 +14,7 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import GlassScene, { GLASS } from "@/components/glass-scene";
-import { corners, genie, prepare, prepareNow, snapshot } from "@/components/genie";
+import { corners, genie, prepare, prepareNow, snapshot, snapshotSync, warmCapture } from "@/components/genie";
 import { pageSnapshot, preparePage } from "@/components/page-genie";
 import {
   BLOB_HOME,
@@ -54,6 +55,7 @@ const useBeforePaint = typeof window === "undefined" ? useEffect : useLayoutEffe
 type Terminal = {
   run: (cmd: string, go: () => void, opts: { file?: boolean }) => void;
   preview: (cmd: string | null) => void;
+  prev: string | null; // the page on this site you came here from (for "back"), if any
 };
 const TerminalContext = createContext<Terminal | null>(null);
 
@@ -77,6 +79,15 @@ export function TerminalShell({ children }: { children: ReactNode }) {
   // set by the click on a page's way home: when, where the liquid gathers, and when the terminal is to pour out
   const comingBack = useRef<{ t0: number; dock: { x: number; y: number }; emergeAt: number } | null>(null);
   const busy = useRef(false);
+  // the pages visited on this site, in order: going back (to the one before) drops the last; anything else adds
+  // one. (Kept here, not in an effect, so "back" knows its target on the first render of each page.)
+  const trail = useRef<string[]>([]);
+  {
+    const t = trail.current;
+    if (t.length >= 2 && t[t.length - 2] === pathname) t.pop();
+    else if (t[t.length - 1] !== pathname) t.push(pathname);
+  }
+  const prevPage = trail.current.length >= 2 ? trail.current[trail.current.length - 2] : null;
 
   // A page arrived: reset. Coming home from another page, bring the terminal back, decided before the first paint
   // so its resting state never flashes up first.
@@ -109,62 +120,84 @@ export function TerminalShell({ children }: { children: ReactNode }) {
     let alive = true;
     const timers: number[] = [];
     const emerge = () => window.dispatchEvent(new Event("blob:emerge"));
-    void prepareNow(front).then((ok) => {
+    void prepareNow(front).then(async (ok) => {
       if (!alive) return;
       if (!ok) {
         emerge();
         timers.push(switchOn());
         return;
       }
+      // prepare snapshot & resting corners eagerly during the gather wait so emerge starts with zero stall
+      const image = snapshotSync(front, "") ?? (await snapshot(front, ""));
+      const quad = corners(front);
+      const size = { w: front.offsetWidth, h: front.offsetHeight };
+      if (!alive) return;
+      const launch = () => {
+        if (!alive) return;
+        emerge();
+        if (!image || !quad) {
+          timers.push(switchOn());
+          return;
+        }
+        const ms = EMERGE * 1000 * slow();
+        const rest = toScreen(BLOB_HOME);
+        // the liquid's centre as it glides back home (blob.ts, gatherAt and emerge)
+        const at = (el: number) => {
+          const q = easeInOut(el / ms);
+          return { x: back.dock.x + (rest.x - back.dock.x) * q, y: back.dock.y + (rest.y - back.dock.y) * q };
+        };
+        let handedOff = false;
+        let undo: () => void = () => {};
+        const finish = () => {
+          if (handedOff || !alive) return;
+          handedOff = true;
+          // the real window is drawn first, then the canvas goes (two frames on), so no gap shows between them
+          setArrival(null);
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              undo();
+              if (undoGenie.current === undo) undoGenie.current = () => {};
+            }),
+          );
+        };
+        undo = genie(image, quad, size, at, ms, radiusPx(1) * 0.75, true, finish);
+        undoGenie.current = undo;
+        // safety fallback if the tab was backgrounded and rAF paused
+        timers.push(window.setTimeout(finish, ms + 250));
+      };
       const wait = Math.max(0, back.t0 + back.emergeAt * 1000 * slow() - performance.now());
-      timers.push(
-        window.setTimeout(async () => {
-          const image = await snapshot(front, "");
-          const quad = corners(front);
-          if (!alive) return;
-          emerge();
-          if (!image || !quad) {
-            timers.push(switchOn());
-            return;
-          }
-          const ms = EMERGE * 1000 * slow();
-          const rest = toScreen(BLOB_HOME);
-          // the liquid's centre as it glides back home (blob.ts, gatherAt and emerge)
-          const at = (el: number) => {
-            const q = easeInOut(el / ms);
-            return { x: back.dock.x + (rest.x - back.dock.x) * q, y: back.dock.y + (rest.y - back.dock.y) * q };
-          };
-          const backdrop = getComputedStyle(front).backdropFilter;
-          const undo = genie(
-            image,
-            quad,
-            { w: front.offsetWidth, h: front.offsetHeight },
-            at,
-            ms,
-            radiusPx(1) * 0.75,
-            backdrop && backdrop !== "none" ? backdrop : "",
-            true,
-          );
-          undoGenie.current = undo;
-          timers.push(
-            window.setTimeout(() => {
-              // the real window is drawn first, then the canvas goes (two frames on), so no gap shows between them
-              setArrival(null);
-              requestAnimationFrame(() =>
-                requestAnimationFrame(() => {
-                  undo();
-                  if (undoGenie.current === undo) undoGenie.current = () => {};
-                }),
-              );
-            }, ms),
-          );
-        }, wait),
-      );
+      if (wait <= 4) launch();
+      else timers.push(window.setTimeout(launch, wait));
     });
     return () => {
       alive = false;
       timers.forEach(clearTimeout);
     };
+  }, [pathname]);
+
+  // Coming back to a page the browser kept in its back-forward cache (the resume opens in this tab, so going back
+  // from it does this): the page returns exactly as it was left, mid-transition. Put it back at rest: not busy,
+  // no command typed, no row picked, the terminal and the page whole and visible, no genie left on screen.
+  useEffect(() => {
+    const restored = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      busy.current = false;
+      comingBack.current = null;
+      setTyped(null);
+      setGhost(null);
+      setLeaving(null);
+      setFocus(false);
+      setArrival(null);
+      undoGenie.current();
+      undoGenie.current = () => {};
+      document.querySelectorAll<HTMLElement>("[data-picked]").forEach((el) => delete el.dataset.picked);
+      document.querySelectorAll<HTMLElement>(".glass__front, .paper > main").forEach((el) => {
+        el.style.visibility = "";
+      });
+      blobMode(pathname === "/" ? "one" : "burst");
+    };
+    addEventListener("pageshow", restored);
+    return () => removeEventListener("pageshow", restored);
   }, [pathname]);
 
   const preview = useCallback((cmd: string | null) => {
@@ -197,7 +230,6 @@ export function TerminalShell({ children }: { children: ReactNode }) {
             () => dock,
             PAGE_IN * 1000 * slow(),
             radiusPx(1) * 0.75,
-            page.backdrop,
           );
           main.style.visibility = "hidden"; // (at once, the same frame the picture takes its place)
           // the projects index is in the margin, not in the picture: it fades where it stands
@@ -241,7 +273,6 @@ export function TerminalShell({ children }: { children: ReactNode }) {
           const q = glide(el / glideMs);
           return { x: from.x + (dock.x - from.x) * q, y: from.y + (dock.y - from.y) * q };
         };
-        const backdrop = getComputedStyle(front).backdropFilter;
         undoGenie.current = genie(
           image,
           quad,
@@ -249,9 +280,9 @@ export function TerminalShell({ children }: { children: ReactNode }) {
           at,
           INHALE * 1000 * slow(),
           radiusPx(1) * 0.75,
-          backdrop && backdrop !== "none" ? backdrop : "",
         );
         front.style.visibility = "hidden";
+        setGhost(null);
         setFocus(true); // the glass's edges fade where they stood
         window.dispatchEvent(new CustomEvent("blob:dock", { detail: toWorld(dock) }));
         blobMode("burst");
@@ -266,9 +297,14 @@ export function TerminalShell({ children }: { children: ReactNode }) {
         addEventListener("blob:popped", once);
         setTimeout(once, POP * 1000 * slow() + 600);
       };
-      setGhost(null);
-      // the window's picture is normally ready, and this resolves at once (see prepare)
-      void snapshot(front, cmd).then(start);
+      // fast synchronous path when the window's picture is already prepared (batches state updates into one render)
+      const ready = snapshotSync(front, cmd);
+      if (ready) {
+        start(ready);
+      } else {
+        setGhost(null);
+        void snapshot(front, cmd).then(start);
+      }
     },
     [home],
   );
@@ -278,14 +314,16 @@ export function TerminalShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (home) return;
     let t = 0;
-    const again = () => {
+    const schedule = (ms: number) => {
       clearTimeout(t);
       t = window.setTimeout(() => {
         const main = document.querySelector<HTMLElement>(".paper > main");
         if (main && matchMedia(GLASS).matches) preparePage(main);
-      }, 400);
+      }, ms);
     };
-    again();
+    const again = () => schedule(400);
+    // (the first one a few seconds in, not while the page is still arriving: it is a few hundred ms of work)
+    schedule(2500);
     const theme = new MutationObserver(again);
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     const scheme = matchMedia("(prefers-color-scheme: dark)");
@@ -304,14 +342,19 @@ export function TerminalShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!home) return;
     let t = 0;
-    const again = () => {
+    const schedule = (ms: number) => {
       clearTimeout(t);
       t = window.setTimeout(() => {
         const front = glassRef.current?.querySelector<HTMLElement>(".glass__front");
         if (front && matchMedia(GLASS).matches) prepare(front);
-      }, 400);
+      }, ms);
     };
-    again();
+    const again = () => schedule(400);
+    // pre-warm html-to-image & inlined fonts quietly after initial entrance, then take the picture once idle
+    const warmT = window.setTimeout(() => {
+      if (matchMedia(GLASS).matches) warmCapture();
+    }, 1000);
+    schedule(2500);
     const theme = new MutationObserver(again);
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     const scheme = matchMedia("(prefers-color-scheme: dark)");
@@ -320,6 +363,7 @@ export function TerminalShell({ children }: { children: ReactNode }) {
     addEventListener("resize", again);
     body?.addEventListener("scroll", again, { passive: true });
     return () => {
+      clearTimeout(warmT);
       clearTimeout(t);
       theme.disconnect();
       scheme.removeEventListener("change", again);
@@ -339,8 +383,10 @@ export function TerminalShell({ children }: { children: ReactNode }) {
     return () => removeEventListener("wheel", wheel);
   }, []);
 
+  const ctxValue = useMemo(() => ({ run, preview, prev: prevPage }), [run, preview, prevPage]);
+
   return (
-    <TerminalContext.Provider value={{ run, preview }}>
+    <TerminalContext.Provider value={ctxValue}>
       <GlassScene mode={home ? "one" : "burst"} />
       {home ? (
         <div>
@@ -406,12 +452,14 @@ export function TermLink({
   href,
   cmd,
   file = false,
+  back = false,
   className,
   children,
 }: {
   href: string;
   cmd: string;
   file?: boolean;
+  back?: boolean; // href is the page before this one: go there with the browser's back (it keeps your scroll)
   className?: string;
   children: ReactNode;
 }) {
@@ -422,7 +470,7 @@ export function TermLink({
     e.preventDefault();
     // the picked row keeps its highlight as a plain background, which the genie's snapshot can draw
     (e.currentTarget as HTMLElement).dataset.picked = "";
-    term.run(cmd, () => (file ? (window.location.href = href) : router.push(href)), { file });
+    term.run(cmd, () => (file ? (window.location.href = href) : back ? router.back() : router.push(href)), { file });
   };
   const show = () => term?.preview(cmd);
   const hide = () => term?.preview(null);
@@ -438,4 +486,9 @@ export function TermLink({
       {children}
     </Link>
   );
+}
+
+// the page on this site you came to this one from, or null (came straight here)
+export function usePrevPage() {
+  return useContext(TerminalContext)?.prev ?? null;
 }

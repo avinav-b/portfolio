@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { PROJECTS, RESUME_HREF, SOCIALS, WORK } from "@/content";
+import { LOOKING_FOR, PROJECTS, RESUME_HREF, SHOW_WRITING, SOCIALS, TEAMS, WORK } from "@/content";
 import Arrow from "@/components/arrow";
 import { GitHubIcon, LinkedInIcon, MailIcon, MediumIcon } from "@/components/icons";
 import { Cmd, TermLink } from "@/components/terminal";
@@ -8,7 +8,7 @@ import { Cmd, TermLink } from "@/components/terminal";
 // cmd: what the glass terminal types before going there
 const MENU: { href: string; label: string; count: string; kind: "file" | "page" | "external"; cmd?: string }[] = [
   { href: RESUME_HREF, label: "resume", count: "pdf", kind: "file", cmd: "open resume.pdf" },
-  { href: "/experiences", label: "experience", count: `${WORK.length} places`, kind: "page", cmd: "cd ~/experience" },
+  { href: "/experiences", label: "experience", count: `${WORK.length + TEAMS.length} places`, kind: "page", cmd: "cd ~/experience" },
   {
     href: "/projects",
     label: "things i've built",
@@ -17,7 +17,9 @@ const MENU: { href: string; label: string; count: string; kind: "file" | "page" 
     cmd: "cd ~/projects",
   },
   { href: "/skills", label: "my agent skills", count: "open source", kind: "page", cmd: "cd ~/skills" },
-  { href: SOCIALS.medium.href, label: "check out my writing", count: "medium", kind: "external" },
+  ...(SHOW_WRITING
+    ? [{ href: SOCIALS.medium.href, label: "check out my writing", count: "medium", kind: "external" as const }]
+    : []),
 ];
 
 function Ext({ href, children }: { href: string; children: React.ReactNode }) {
@@ -41,10 +43,15 @@ export default function HomeContent() {
         <span className="cursor" aria-hidden="true" />
       </h1>
       <p className="lede rise" style={i(1)}>
-        i&apos;m the co-founder of <Ext href="https://rheely.com">rheely</Ext> and a software engineer at{" "}
-        <Ext href="https://bibliocommons.com">bibliocommons</Ext>, finishing computer engineering at uoft in may 2027.
-        my newest thing is <Ext href="https://stuntcam.dev">stuntcam</Ext>, a camera for the ios simulator with 1,200+
-        npm downloads.
+        i&apos;m a software engineer at <Ext href="https://bibliocommons.com">bibliocommons</Ext>, finishing computer
+        engineering at uoft in may 2027. outside work, i&apos;m a co-founder of{" "}
+        <Ext href="https://rheely.com">rheely</Ext>.
+      </p>
+      <p className="lede lede--next rise" style={i(1)}>
+        {LOOKING_FOR}{" "}
+        <TermLink className="ul" href="/why" cmd="cat why.md">
+          why you should hire me
+        </TermLink>
       </p>
 
       <Cmd>ls ~/</Cmd>
@@ -98,11 +105,13 @@ export default function HomeContent() {
           linkedin
           <Arrow />
         </a>
-        <a className="ul" href={SOCIALS.medium.href} target="_blank" rel="noopener noreferrer">
-          <MediumIcon />
-          medium
-          <Arrow />
-        </a>
+        {SHOW_WRITING && (
+          <a className="ul" href={SOCIALS.medium.href} target="_blank" rel="noopener noreferrer">
+            <MediumIcon />
+            medium
+            <Arrow />
+          </a>
+        )}
       </p>
     </main>
   );

@@ -42,7 +42,7 @@ export default function ProjectForms({ items }: { items: { id: string; name: str
         }
         pick();
       },
-      { rootMargin: "-40% 0px -40% 0px" },
+      { rootMargin: "-30% 0px -30% 0px" }, // (the middle 40% of the screen)
     );
     entries.forEach((el) => io.observe(el));
     return () => {

@@ -39,7 +39,7 @@ Static Next.js 14 site (`output: "export"`), deployed as static files. Routes: `
 ## Evidence on Hand
 
 - Roles, dates and results: `resume.data.json` (Rheely, BiblioCommons, Mecha Mayhem, Draft Party twice, UTAT Rocketry; University of Toronto, graduating May 2027, GPA 3.7).
-- Projects: stuntcam (stuntcam.dev, github.com/avinav-b/stuntcam, 1,200+ npm downloads), tm-switcher (download site mechamayhem.eventadmin.ca/tm-switcher; the repo is private), breadboard CPU (photo `public/img/cpu.jpg`), Nios II rocket simulator (screenshots `public/png/niosorbit2.png`, `niosorbit4.png`), FPGA reaction games, agent skills (github.com/avinav-b/skills). Left out on purpose: Krumbz, and the city mapper (a common course project with nothing to show).
+- Projects: stuntcam (stuntcam.dev, github.com/avinav-b/stuntcam, 1,800+ npm downloads), tm-switcher (download site mechamayhem.eventadmin.ca/tm-switcher; the repo is private), breadboard CPU (photo `public/img/cpu.webp`), agent skills (github.com/avinav-b/skills). Left out on purpose: Krumbz, and the course projects (city mapper, Nios II rocket simulator, FPGA reaction games): common coursework that dilutes the rest.
 - No portrait, testimonials or press. Do not invent any.
 
 ## Product Principles

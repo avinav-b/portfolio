@@ -1,22 +1,22 @@
 // The lavender liquid form behind the home page's glass terminal (three.js). Loaded only on wide screens with a mouse.
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import {
   BLOB_HOME, DOCK_MOVE, DOCK_SCALE, EMERGE, GATHER, POP, glide, slow as slowFactor,
 } from "./transition";
-import { FORMS, buildForms, makeParts, pose, type Form, type Parts } from "./forms";
-import { beat, interval, nudge } from "./pace";
+import { FORMS, buildForm, makeParts, pose, type Form, type Parts } from "./forms";
+import { beat, idleFor, interval, nudge } from "./pace";
 
 const LAV = new THREE.Color("#a78bfa");
 
 type Stage = {
   renderer: THREE.WebGLRenderer;
-  resolution: (scale: number) => void; // render at this fraction of the full pixel ratio
+  resolution: (scale: number) => void; // render at this fraction of the full pixel ratio (frame-rate keeper)
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   pointer: THREE.Vector2; // -1..1 across the window
   still: boolean;
+  setEnv: (env: THREE.Texture, pmrem: THREE.PMREMGenerator) => void;
   dispose: () => void;
 };
 
@@ -24,40 +24,49 @@ type Stage = {
 // is soft and glossy, so more pixels than that cost a lot and look no different.
 const fullRatio = () => Math.min(devicePixelRatio || 1, 1.25);
 
-function stage(el: HTMLElement, fov = 32): Stage {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  let scale = 1;
-  renderer.setPixelRatio(fullRatio());
+function stage(el: HTMLElement, fov = 32, onResize: () => void = () => {}): Stage {
+  performance.mark("liquid:start");
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+  performance.mark("liquid:context");
+  let scale = 1, bw = 0, bh = 0;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   el.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environment = env;
+  let env: THREE.Texture | null = null;
+  let pmrem: THREE.PMREMGenerator | null = null;
   const camera = new THREE.PerspectiveCamera(fov, 1, 0.1, 100);
   const pointer = new THREE.Vector2();
   const move = (e: PointerEvent) => pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
-  addEventListener("pointermove", move);
-  const size = () => {
+  addEventListener("pointermove", move, { passive: true });
+  const size = (redraw: boolean) => {
     const w = el.clientWidth, h = el.clientHeight;
+    const pr = fullRatio() * scale;
+    const nextW = Math.round(w * pr), nextH = Math.round(h * pr);
+    if (nextW === bw && nextH === bh) return;
+    bw = nextW; bh = nextH;
     // (size and pixel ratio in one go: the canvas's buffer is reallocated once, not twice)
-    renderer.setDrawingBufferSize(w, h, fullRatio() * scale);
+    renderer.setDrawingBufferSize(w, h, pr);
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
     camera.aspect = w / Math.max(h, 1);
     camera.updateProjectionMatrix();
-    renderer.render(scene, camera); // (resizing clears the canvas: draw it again at once, so it never shows blank)
+    if (redraw) onResize();
   };
-  size();
-  const ro = new ResizeObserver(size);
+  size(false);
+  const ro = new ResizeObserver(() => size(true));
   ro.observe(el);
   return {
     renderer, scene, camera, pointer,
     resolution: (next: number) => {
       if (Math.abs(next - scale) < 0.01) return;
       scale = next;
-      size();
+      size(false);
+    },
+    setEnv: (t, p) => {
+      env = t;
+      pmrem = p;
+      scene.environment = t;
     },
     still: matchMedia("(prefers-reduced-motion: reduce)").matches,
     dispose: () => {
@@ -69,16 +78,16 @@ function stage(el: HTMLElement, fov = 32): Stage {
         const mat = m.material as THREE.Material | THREE.Material[] | undefined;
         (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => x.dispose());
       });
-      env.dispose(); pmrem.dispose(); renderer.dispose();
+      env?.dispose(); pmrem?.dispose(); renderer.dispose();
       renderer.domElement.remove();
     },
   };
 }
 
-// The render loop, paced by pace.ts (60 a second at most, 30 at rest). It also keeps the frame rate up on slower
-// machines: if frames come clearly further apart than it aims for, it renders the canvas at a lower resolution, a
-// step at a time; when there is room again, it steps back up.
-function run(s: Stage, frame: (t: number, dt: number) => void) {
+// The render loop, paced by pace.ts (native refresh rate while active, 30 at rest). It also keeps the frame rate
+// up on slower machines: if frames come clearly further apart than it aims for, it renders the canvas at a lower
+// resolution, a step at a time (never mid-transition); when there is room again, it steps back up.
+function run(s: Stage, frame: (t: number, dt: number) => void, canAdapt: () => boolean) {
   let raf = 0, last = performance.now();
   let sum = 0, n = 0, scale = 1, calm = 0, since = performance.now();
   const STEPS = [1, 0.85, 0.7, 0.55];
@@ -91,19 +100,20 @@ function run(s: Stage, frame: (t: number, dt: number) => void) {
       sum += gap / interval(t);
       n++;
     }
-    // about once a second, judge how it has been going. (Before drawing: a change of resolution clears the
-    // canvas, and this frame then draws it again, so it never shows blank.)
+    // about once a second when settled (never mid-transition), judge how it has been going
     if (n >= 6 && t - since > 1000) {
       since = t;
-      const avg = sum / n, k = STEPS.indexOf(scale);
-      if (avg > 1.45 && k < STEPS.length - 1) {
-        scale = STEPS[k + 1];
-        s.resolution(scale);
-        calm = 0;
-      } else if (avg < 1.15 && k > 0 && ++calm >= 4) {
-        scale = STEPS[k - 1];
-        s.resolution(scale);
-        calm = 0;
+      if (canAdapt()) {
+        const avg = sum / n, k = STEPS.indexOf(scale);
+        if (avg > 1.45 && k < STEPS.length - 1) {
+          scale = STEPS[k + 1];
+          s.resolution(scale);
+          calm = 0;
+        } else if (avg < 1.15 && k > 0 && ++calm >= 4) {
+          scale = STEPS[k - 1];
+          s.resolution(scale);
+          calm = 0;
+        }
       }
       sum = n = 0;
     }
@@ -114,15 +124,99 @@ function run(s: Stage, frame: (t: number, dt: number) => void) {
   return () => cancelAnimationFrame(raf);
 }
 
-// a sphere whose corners are shared between its triangles, so the vertex shader (the noise, three times over for
-// the normal) runs once per point instead of six times
+// Direct indexed subdivided icosahedron (radius 1.5) with shared vertices and analytical unit normals:
+// avoids building 6x redundant vertices and string-hashing them via mergeVertices on the main thread.
+const PHI = (1 + Math.sqrt(5)) / 2;
+const ICO_V = [
+  -1, PHI, 0,  1, PHI, 0,  -1, -PHI, 0,  1, -PHI, 0,
+  0, -1, PHI,  0, 1, PHI,  0, -1, -PHI,  0, 1, -PHI,
+  PHI, 0, -1,  PHI, 0, 1,  -PHI, 0, -1,  -PHI, 0, 1,
+];
+const ICO_F = [
+  0, 11, 5,  0, 5, 1,  0, 1, 7,  0, 7, 10,  0, 10, 11,
+  1, 5, 9,  5, 11, 4,  11, 10, 2,  10, 7, 6,  7, 1, 8,
+  3, 9, 4,  3, 4, 2,  3, 2, 6,  3, 6, 8,  3, 8, 9,
+  4, 9, 5,  2, 4, 11,  6, 2, 10,  8, 6, 7,  9, 8, 1,
+];
+
 function sphere(detail: number) {
-  const g = new THREE.IcosahedronGeometry(1.5, detail);
-  g.deleteAttribute("uv");
-  g.deleteAttribute("normal");
-  const m = mergeVertices(g);
-  g.dispose();
-  m.computeVertexNormals();
+  const R = 1.5;
+  const cols = detail + 1;
+  const vCount = 10 * cols * cols + 2;
+  const pos = new Float32Array(vCount * 3);
+  const norm = new Float32Array(vCount * 3);
+  const idx = new Uint16Array(60 * cols * cols);
+  let vCursor = 0;
+  const pushVert = (x: number, y: number, z: number) => {
+    const inv = 1 / Math.hypot(x, y, z);
+    const nx = x * inv, ny = y * inv, nz = z * inv;
+    const o = vCursor * 3;
+    pos[o] = nx * R; pos[o + 1] = ny * R; pos[o + 2] = nz * R;
+    norm[o] = nx; norm[o + 1] = ny; norm[o + 2] = nz;
+    return vCursor++;
+  };
+  for (let i = 0; i < 12; i++) pushVert(ICO_V[i * 3], ICO_V[i * 3 + 1], ICO_V[i * 3 + 2]);
+
+  const edgeCache = new Map<number, number>();
+  const edgeVert = (u: number, v: number, step: number) => {
+    const lo = u < v ? u : v, hi = u < v ? v : u;
+    const s = u < v ? step : cols - step;
+    const key = (lo * 12 + hi) * cols + s;
+    let id = edgeCache.get(key);
+    if (id === undefined) {
+      const t = step / cols, mt = 1 - t;
+      const uo = u * 3, vo = v * 3;
+      id = pushVert(
+        pos[uo] * mt + pos[vo] * t,
+        pos[uo + 1] * mt + pos[vo + 1] * t,
+        pos[uo + 2] * mt + pos[vo + 2] * t,
+      );
+      edgeCache.set(key, id);
+    }
+    return id;
+  };
+
+  let iCursor = 0;
+  const rows: number[][] = Array.from({ length: cols + 1 }, (_, i) => new Array<number>(i + 1));
+  for (let f = 0; f < 20; f++) {
+    const a = ICO_F[f * 3], b = ICO_F[f * 3 + 1], c = ICO_F[f * 3 + 2];
+    const ao = a * 3, bo = b * 3, co = c * 3;
+    const ax = pos[ao], ay = pos[ao + 1], az = pos[ao + 2];
+    const bx = pos[bo], by = pos[bo + 1], bz = pos[bo + 2];
+    const cx = pos[co], cy = pos[co + 1], cz = pos[co + 2];
+    for (let i = 0; i <= cols; i++) {
+      const row = rows[i];
+      for (let j = 0; j <= i; j++) {
+        if (i === 0) row[j] = a;
+        else if (i === cols && j === 0) row[j] = b;
+        else if (i === cols && j === cols) row[j] = c;
+        else if (j === 0) row[j] = edgeVert(a, b, i);
+        else if (j === i) row[j] = edgeVert(a, c, i);
+        else if (i === cols) row[j] = edgeVert(b, c, j);
+        else {
+          const wb = (i - j) / cols, wc = j / cols, wa = 1 - wb - wc;
+          row[j] = pushVert(wa * ax + wb * bx + wc * cx, wa * ay + wb * by + wc * cy, wa * az + wb * bz + wc * cz);
+        }
+      }
+    }
+    for (let i = 0; i < cols; i++) {
+      const r0 = rows[i], r1 = rows[i + 1];
+      for (let j = 0; j <= i; j++) {
+        idx[iCursor++] = r0[j];
+        idx[iCursor++] = r1[j];
+        idx[iCursor++] = r1[j + 1];
+        if (j < i) {
+          idx[iCursor++] = r0[j];
+          idx[iCursor++] = r1[j + 1];
+          idx[iCursor++] = r0[j + 1];
+        }
+      }
+    }
+  }
+  const m = new THREE.BufferGeometry();
+  m.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  m.setAttribute("normal", new THREE.BufferAttribute(norm, 3));
+  m.setIndex(new THREE.BufferAttribute(idx, 1));
   return m;
 }
 
@@ -152,7 +246,14 @@ uniform float uTime; uniform vec3 uPull; uniform float uAmp;
 vec3 warp(vec3 p){
   vec3 n=normalize(p);
   float d=(snoise(p*0.9+vec3(0.0,0.0,uTime*0.22))*0.28+snoise(p*2.1-uTime*0.15)*0.07)*uAmp;
-  float pull=pow(max(dot(n,normalize(uPull)),0.0),6.0)*length(uPull)*0.35;
+  float pull=0.0;
+  float pl2=dot(uPull,uPull);
+  if(pl2>1e-8){
+    float pl=sqrt(pl2);
+    float dp=max(dot(n,uPull/pl),0.0);
+    float dp2=dp*dp;
+    pull=dp2*dp2*dp2*pl*0.35;
+  }
   return p+n*(d+pull);
 }
 `;
@@ -182,8 +283,12 @@ const easeOutBack = (q: number) => 1 + 2.2 * Math.pow(q - 1, 3) + 1.2 * Math.pow
 // Going back, the droplets gather into one again. setForm(): on the projects page each droplet melts and comes
 // out as something from the project in the middle of the screen (forms.ts), one after another.
 export function mountBlobs(el: HTMLElement, initial: BlobMode) {
-  const s = stage(el, 30);
+  let ready = false, disposed = false, stop = () => {};
+  const s = stage(el, 30, () => { bounds(); draw(); });
   s.camera.position.set(0, 0, 10.5);
+  const draw = () => {
+    if (ready) s.renderer.render(s.scene, s.camera);
+  };
   const time = { value: 0 };
   const mats: THREE.MeshPhysicalMaterial[] = [];
   const glassMats: THREE.MeshPhysicalMaterial[] = [];
@@ -254,13 +359,13 @@ export function mountBlobs(el: HTMLElement, initial: BlobMode) {
   // full, at the dock (a few seconds at most)
   let emergeAt = Infinity;
   const big = makeMat(1);
-  const blob = new THREE.Mesh(sphere(64), big.mat);
+  const blob = new THREE.Mesh(sphere(36), big.mat); // (13.7k shared vertices: smooth silhouette, ~43% fewer shader verts)
   blob.position.copy(HOME);
   s.scene.add(blob);
 
   // the droplets: each is a small physical body
   const N = 12, rnd = seeded(2027);
-  const smallGeo = sphere(20); // small on screen: fewer points look the same
+  const smallGeo = sphere(12); // (1.7k shared vertices per small droplet: sub-pixel smooth, ~62% less vertex work)
   const drops = Array.from({ length: N }, (_, i) => {
     const dm = makeMat(0.42); // calmer: droplets, not rocks
     const mesh = new THREE.Mesh(smallGeo, dm.mat);
@@ -283,48 +388,102 @@ export function mountBlobs(el: HTMLElement, initial: BlobMode) {
       // its shape: settled on `cur` (-1: a droplet, else an index into FORMS); while `mt` < 1 it is melting from
       // `old` into `next` (mt < 0: waiting its turn, `lag` seconds after the others)
       cur: -1, old: -1, next: -1, mt: 1, lag: rnd() * 0.45,
-      shapes: null as Record<Form, THREE.Group> | null,
+      shapes: null as Partial<Record<Form, THREE.Group>> | null,
+      shapeMat: null as THREE.MeshPhysicalMaterial | null,
       shapeAmp: null as { value: number } | null,
     };
   });
 
-  // the shapes are built once, when the browser is idle (or when first asked for)
+  // the shapes are built incrementally (one form per idle slice, well after the initial fade-in) or prioritized
+  // when a page asks for a specific form via setForm()
   let parts: Parts | null = null;
+  const shapeCache = new Map<string, THREE.BufferGeometry>();
+  const builtForms = new Set<Form>();
   let want = -1; // the shape asked for, -1 for droplets
   const MELT = 0.8, MELT_HOME = 0.45; // seconds to melt from one shape into another; faster when gathering home
-  const ensureShapes = () => {
+  const ensureShapeBase = () => {
     if (parts) return;
     parts = makeParts();
-    const cache = new Map<string, THREE.BufferGeometry>();
-    drops.forEach((d, i) => {
+    drops.forEach((d) => {
       const m = makeMat(0.04, true);
-      m.pull.value.set(0, 0, 1e-4);
+      d.shapeMat = m.mat;
       d.shapeAmp = m.amp;
-      d.shapes = buildForms(m.mat, parts!, cache, i);
-      for (const f of FORMS) s.scene.add(d.shapes[f]);
+      d.shapes = {};
     });
-    theme();
-    // compile their shaders now rather than on the first melt
-    const all = drops.flatMap((d) => FORMS.map((f) => d.shapes![f]));
-    all.forEach((g) => (g.visible = true));
-    s.renderer.compile(s.scene, s.camera);
-    all.forEach((g) => (g.visible = false));
   };
-  // (when idle, but within two seconds regardless: a browser busy drawing every frame may never be idle)
-  const idleId = window.requestIdleCallback
-    ? window.requestIdleCallback(() => ensureShapes(), { timeout: 2000 })
-    : window.setTimeout(() => ensureShapes(), 1500);
+  const buildOneForm = (f: Form) => {
+    if (builtForms.has(f) || disposed) return;
+    ensureShapeBase();
+    drops.forEach((d, i) => {
+      const g = buildForm(f, d.shapeMat!, parts!, shapeCache, i);
+      d.shapes![f] = g;
+      s.scene.add(g);
+    });
+    builtForms.add(f);
+    theme();
+    // compile shaders using a single representative droplet (all 12 share the same programs)
+    const sample = drops[0].shapes![f];
+    if (sample && ready) {
+      sample.visible = true;
+      s.renderer.compileAsync(s.scene, s.camera).catch(() => {});
+      sample.visible = false;
+    }
+  };
+  let shapeTimer = 0, shapeIdle = 0, shapeRaf = 0;
+  const clearShapeTimers = () => {
+    clearTimeout(shapeTimer); shapeTimer = 0;
+    if (shapeIdle) { (window.cancelIdleCallback ?? clearTimeout)(shapeIdle); shapeIdle = 0; }
+    if (shapeRaf) { cancelAnimationFrame(shapeRaf); shapeRaf = 0; }
+  };
+  const nextUnbuilt = (): Form | null => {
+    if (want >= 0 && !builtForms.has(FORMS[want])) return FORMS[want];
+    for (const f of FORMS) if (!builtForms.has(f)) return f;
+    return null;
+  };
+  const pumpShapes = (urgent: boolean) => {
+    if (disposed) return;
+    const f = nextUnbuilt();
+    if (!f) return;
+    if (!urgent && !idleFor(600)) {
+      shapeTimer = window.setTimeout(() => pumpShapes(false), 500);
+      return;
+    }
+    buildOneForm(f);
+    const more = nextUnbuilt();
+    if (!more) return;
+    if (want >= 0 && more === FORMS[want]) {
+      shapeRaf = requestAnimationFrame(() => pumpShapes(true));
+    } else if (window.requestIdleCallback) {
+      shapeIdle = window.requestIdleCallback(() => pumpShapes(false), { timeout: 3000 });
+    } else {
+      shapeTimer = window.setTimeout(() => pumpShapes(false), 300);
+    }
+  };
+  const scheduleShapes = (delayMs: number) => {
+    if (disposed || builtForms.size === FORMS.length) return;
+    clearShapeTimers();
+    shapeTimer = window.setTimeout(() => {
+      if (window.requestIdleCallback) {
+        shapeIdle = window.requestIdleCallback(() => pumpShapes(false), { timeout: 3000 });
+      } else {
+        pumpShapes(false);
+      }
+    }, delayMs);
+  };
 
-  let halfW = 1, halfH = 1;
+  const HALF_H = 10.5 * Math.tan(THREE.MathUtils.degToRad(15));
+  let halfW = 1, halfH = HALF_H, lastAspect = -1;
   const bounds = () => {
-    halfH = 10.5 * Math.tan(THREE.MathUtils.degToRad(15));
-    halfW = halfH * s.camera.aspect;
+    if (s.camera.aspect === lastAspect) return;
+    lastAspect = s.camera.aspect;
+    halfH = HALF_H;
+    halfW = halfH * lastAspect;
   };
   bounds();
   // a calm spread across the whole screen, for arriving on a page directly
   // each droplet's place in an even spread across the screen, 4 across and 3 down, a little loose: two columns
   // in each margin, so as many as possible float where they are seen rather than behind the text
-  const COLS = [-0.88, -0.6, 0.6, 0.88];
+  const COLS = [-0.92, -0.74, 0.74, 0.92]; // (well clear of the text column, which they'd otherwise compete with)
   const spot = (d: { wp: number; wf: number; z: number }, i: number, out: THREE.Vector3) => {
     const c = i % 4, r = Math.floor(i / 4);
     return out.set((COLS[c] + (d.wp / 6.28 - 0.5) * 0.12) * halfW, (0.7 - r * 0.7 + (d.wf - 0.14) * 2) * halfH, d.z);
@@ -347,6 +506,9 @@ export function mountBlobs(el: HTMLElement, initial: BlobMode) {
     const dark = set ? set === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
     for (const m of mats) {
       m.color.set(dark ? "#4a3596" : LAV);
+      // softer, broader highlights in the dark: sharp white ones would be brighter than the text beside them
+      m.roughness = dark ? 0.22 : 0.08;
+      m.clearcoatRoughness = dark ? 0.25 : 0.05;
       m.envMapIntensity = dark ? 0.22 : 1;
       m.sheen = dark ? 0.15 : 0.4;
       m.iridescence = dark ? 0.45 : 1;
@@ -379,6 +541,7 @@ export function mountBlobs(el: HTMLElement, initial: BlobMode) {
   let mode: BlobMode = initial, since = 99, t = 0, wall = performance.now(), popped = initial === "burst";
   if (initial === "burst") scatter();
   const pull = new THREE.Vector3(), cursor = new THREE.Vector3(), tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
+  const invQ = new THREE.Quaternion();
 
   const update = (dt: number) => {
     const now = performance.now();
@@ -398,7 +561,8 @@ export function mountBlobs(el: HTMLElement, initial: BlobMode) {
     tmp.set(dx, dy, 0.8).multiplyScalar(Math.min(1, 1.6 / Math.max(Math.hypot(dx, dy), 0.6)));
     pull.lerp(tmp, 0.05);
     blob.rotation.y = t * 0.12; blob.rotation.x = Math.sin(t * 0.3) * 0.2;
-    big.pull.value.copy(pull).applyQuaternion(blob.quaternion.clone().invert());
+    invQ.copy(blob.quaternion).invert();
+    big.pull.value.copy(pull).applyQuaternion(invQ);
     let bigScale = 1, bigAmp = 1;
     if (mode === "burst") {
       // one crescendo from the click, no stops: it glides out to meet the window as the window starts to pour
@@ -413,7 +577,7 @@ export function mountBlobs(el: HTMLElement, initial: BlobMode) {
       // a mouth of its surface reaches toward the window as it pours in
       const reach = smoothstep(0, 0.3, u) * (1 - 0.6 * smoothstep(0.75, 1, u));
       tmp.copy(pull).lerp(tmp2.copy(TOWARD).multiplyScalar(1.7), reach);
-      big.pull.value.copy(tmp).applyQuaternion(blob.quaternion.clone().invert());
+      big.pull.value.copy(tmp).applyQuaternion(invQ);
     } else if (dockAge >= 0) {
       // gliding out beside the terminal (the burst begins on the same click, so this is only ever a moment)
       const q = glide(dockAge / DOCK_MOVE);
@@ -433,7 +597,7 @@ export function mountBlobs(el: HTMLElement, initial: BlobMode) {
       bigAmp = 1 + 0.8 * (1 - m);
       const reach = Math.sin(Math.PI * e) * 0.8;
       tmp.copy(pull).lerp(tmp2.copy(TOWARD).multiplyScalar(1.7), reach);
-      big.pull.value.copy(tmp).applyQuaternion(blob.quaternion.clone().invert());
+      big.pull.value.copy(tmp).applyQuaternion(invQ);
     } else {
       blob.position.copy(HOME);
       bigScale = since >= 99 ? 1 : Math.max(0, easeOutBack(clamp01((since - 0.55) / 0.5)));
@@ -513,11 +677,12 @@ export function mountBlobs(el: HTMLElement, initial: BlobMode) {
   // one grows in its place and turns into position. Only a droplet becoming a shape (arriving on the page), or a
   // shape becoming a droplet (scrolling above the projects, going home), passes through the liquid.
   const shape = (d: (typeof drops)[number], size: number, target: number, melt: number, dt: number) => {
-    if (d.mt >= 1 && d.cur !== target && (target < 0 || d.shapes)) {
+    const targetReady = target < 0 || !!(d.shapes && d.shapes[FORMS[target]]);
+    if (d.mt >= 1 && d.cur !== target && targetReady) {
       d.old = d.cur;
       d.next = target;
       d.mt = mode === "burst" ? -d.lag / melt : 0;
-    } else if (d.mt < 0.2 && d.next !== target && (target < 0 || d.shapes)) {
+    } else if (d.mt < 0.2 && d.next !== target && targetReady) {
       // asked for something else before the new shape has shown: go there instead
       d.next = target;
       if (d.next === d.old) d.mt = 1;
@@ -543,27 +708,62 @@ export function mountBlobs(el: HTMLElement, initial: BlobMode) {
     d.amp.value = 0.42 + 0.5 * melting;
     if (!d.shapes) return;
     d.shapeAmp!.value = 0.04 + 0.8 * melting;
-    FORMS.forEach((f, k) => {
-      const g = d.shapes![f];
+    for (let k = 0; k < FORMS.length; k++) {
+      const f = FORMS[k];
+      const g = d.shapes[f];
+      if (!g) continue;
       const out = k === from ? 1 - smoothstep(0, 0.6, q) : 0;
       const into = k === to ? easeOutBack(clamp01((q - 0.2) / 0.8)) : 0;
       const sc = size * Math.max(out, into);
       g.visible = sc > 0.002;
-      if (!g.visible) return;
+      if (!g.visible) continue;
       g.position.copy(d.pos);
       g.scale.setScalar(Math.max(sc, 0.0001));
       pose(f, g, t, d.ph, d.spin);
       // spun out as it melts, and into place as it forms
       if (k === to && !settled) g.rotation.y -= Math.pow(1 - clamp01((q - 0.2) / 0.8), 2) * 2.4;
       else if (k === from && k !== to) g.rotation.y += q * q * 2.4;
-    });
+    }
   };
-  const draw = () => s.renderer.render(s.scene, s.camera);
-  const stop = run(s, (tt, dt) => { t = tt; update(dt); });
+  // Yield one animation frame between WebGL context creation and PMREM + shader compilation so the landing
+  // page's CSS entrance animations keep moving; compile only two representative meshes (all 13 share one program).
+  const initRaf = requestAnimationFrame(() => {
+    if (disposed) return;
+    const pmrem = new THREE.PMREMGenerator(s.renderer);
+    const room = new RoomEnvironment();
+    const env = pmrem.fromScene(room, 0.04).texture;
+    room.dispose();
+    s.setEnv(env, pmrem);
+    performance.mark("liquid:env");
+
+    const warm = [blob, drops[0].mesh];
+    const shown = warm.map((m) => m.visible);
+    warm.forEach((m) => (m.visible = true));
+    const compiled = s.renderer.compileAsync(s.scene, s.camera);
+    warm.forEach((m, i) => (m.visible = shown[i]));
+    performance.mark("liquid:compile-started");
+    compiled
+      .catch(() => {})
+      .then(() => {
+        if (disposed) return;
+        performance.mark("liquid:compiled");
+        ready = true;
+        // hold native refresh rate through the 700ms fade-in and paint the first real frame before revealing
+        nudge(1200);
+        wall = performance.now();
+        update(0);
+        s.renderer.render(s.scene, s.camera);
+        stop = run(s, (tt, dt) => { t = tt; update(dt); }, () => since > 2 && dockAge < 0);
+        el.classList.add("is-ready");
+        // build page shapes incrementally after the fade-in finishes (or immediately if a page already asked)
+        if (want >= 0) shapeRaf = requestAnimationFrame(() => pumpShapes(true));
+        else scheduleShapes(1500);
+      });
+  });
 
   return {
     setMode: (next: BlobMode, instant = false) => {
-      nudge(); // (something is happening: full frame rate)
+      nudge(1400); // (something is happening: native frame rate through the transition)
       if (next === mode && !instant) return;
       const was = mode;
       mode = next;
@@ -575,38 +775,46 @@ export function mountBlobs(el: HTMLElement, initial: BlobMode) {
         since = 99;
         popped = true;
         if (next === "burst") scatter();
+        update(0);
+        draw();
       } else {
         since = 0;
         popped = false;
+        wall = performance.now();
         if (next === "one") for (const d of drops) d.from.copy(was === "burst" ? d.pos : HOME);
-        if (next === "burst") wall = performance.now();
+        update(0);
       }
-      update(0); draw();
     },
     setForm: (f: Form | null) => {
-      nudge(); // (something is happening: full frame rate)
+      nudge(); // (something is happening: native frame rate)
       want = f ? FORMS.indexOf(f) : -1;
-      if (want >= 0) ensureShapes();
+      if (want >= 0 && ready && !builtForms.has(FORMS[want])) {
+        clearShapeTimers();
+        shapeRaf = requestAnimationFrame(() => pumpShapes(true));
+      }
     },
     // coming home: gather at this point (world units) and let the window pour out of it; null: straight home
     gatherAt: (w: { x: number; y: number } | null) => {
-      nudge(); // (something is happening: full frame rate)
+      nudge(1400);
       gather = w ? new THREE.Vector3(w.x, w.y, 0) : null;
       emergeAt = Infinity;
     },
     // the window is pouring back out now: empty and glide home with it
     emerge: () => {
-      nudge(); // (something is happening: full frame rate)
+      nudge(1400);
       if (gather && emergeAt === Infinity) emergeAt = since;
     },
     dock: (w: { x: number; y: number }) => {
-      nudge(); // (something is happening: full frame rate)
+      nudge(1400);
       DOCK.set(w.x, w.y, 0);
       dockAge = 0;
     },
     dispose: () => {
+      disposed = true;
+      cancelAnimationFrame(initRaf);
+      clearShapeTimers();
       stop(); watch.disconnect(); scheme.removeEventListener("change", onScheme);
-      (window.cancelIdleCallback ?? clearTimeout)(idleId as number);
+      el.classList.remove("is-ready");
       smallGeo.dispose();
       parts?.geos.forEach((g) => g.dispose());
       parts?.textures.forEach((x) => x.dispose());

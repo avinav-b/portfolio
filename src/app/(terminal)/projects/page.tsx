@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Back from "@/components/back";
+import PageEnd from "@/components/page-end";
 import Entries from "@/components/entries";
 import ProjectForms from "@/components/project-forms";
 import { PROJECTS, SOCIALS } from "@/content";
@@ -17,7 +18,7 @@ export default function ProjectsPage() {
         <span className="cursor cursor--still" aria-hidden="true" />
       </h1>
       <p className="lede rise" style={i(2)}>
-        things i made on my own, for work or for courses, newest first. more on{" "}
+        things i made on my own or for work, newest first. more on{" "}
         <a className="ul" href={SOCIALS.github.href} target="_blank" rel="noopener noreferrer">
           github
         </a>
@@ -25,6 +26,7 @@ export default function ProjectsPage() {
       </p>
       <Entries items={PROJECTS} start={3} scenes />
       <ProjectForms items={PROJECTS.map((p) => ({ id: p.id, name: p.name }))} />
+      <PageEnd current="/projects" />
     </main>
   );
 }

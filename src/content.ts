@@ -7,6 +7,10 @@ export const SOCIALS = {
 
 export const RESUME_HREF = "/resume.pdf";
 
+// Medium has no posts yet: its links (the home menu's "check out my writing" and the footer link) stay hidden.
+// Set to true once there's something to read there.
+export const SHOW_WRITING = false;
+
 // Every role, date and number comes from the resume (resume.data.json beside the resume PDF).
 export type Entry = {
   id: string;
@@ -15,31 +19,22 @@ export type Entry = {
   name: string;
   href?: string;
   role: string;
+  // one short line under the role, for what the role line and dates can't say (what a company is, how a role works)
+  note?: string;
   dates: string;
   points: string[];
   links?: { label: string; href: string }[];
   images?: { src: string; alt: string; width: number; height: number }[];
 };
 
+// Paid work, the main job first. (The site and the resume agree: resume.data.json beside the resume PDF.)
 export const WORK: Entry[] = [
-  {
-    id: "rheely",
-    name: "rheely",
-    href: "https://rheely.com",
-    role: "co-founder & lead engineer",
-    dates: "jan 2026 – now",
-    points: [
-      "i own all of the engineering. we went from pre-revenue to 2+ enterprise news customers.",
-      "built the system that catches faked photos (emulators, replays, photos of a screen), then moved the screen check onto the phone: 1.8 s down to 0.35 s.",
-      "wrote the technical spec that put rheely on the official c2pa conformance list.",
-      "shipped the ios/android app in react native with native swift and kotlin modules, and the django backend from scratch.",
-    ],
-  },
   {
     id: "bibliocommons",
     name: "bibliocommons",
     href: "https://bibliocommons.com",
-    role: "software engineer, ai & full stack (co-op)",
+    role: "software engineer, ai & full stack",
+    note: "joined as a co-op; kept on full time after it ended.",
     dates: "may 2025 – now",
     points: [
       "built an internal ai search (rag, java) over 50,000+ company docs. 70% of the company uses it, and search time dropped 80%.",
@@ -49,15 +44,17 @@ export const WORK: Entry[] = [
     ],
   },
   {
-    id: "mechamayhem",
-    name: "mecha mayhem",
-    href: "https://www.mechamayhem.ca",
-    role: "event software & livestream lead",
-    dates: "feb 2022 – now",
+    id: "rheely",
+    name: "rheely",
+    href: "https://rheely.com",
+    role: "co-founder & lead engineer",
+    note: "a media provenance startup: it proves news photos are real. built alongside my job at bibliocommons.",
+    dates: "jan 2026 – now",
     points: [
-      "lead a 6-person team on the app 400+ competitors use every year.",
-      "build the event software 100+ staff use to run canada's largest robotics tournament.",
-      "built the livestream graphics 5,000+ viewers watch, and tm-switcher, which other vex tournaments now use too.",
+      "i own all of the engineering. we went from pre-revenue to 2+ enterprise news customers.",
+      "built the system that catches faked photos (emulators, replays, photos of a screen), then moved the screen check onto the phone: 1.8 s down to 0.35 s.",
+      "wrote the technical spec that put rheely on the official [c2pa conformance list](https://spec.c2pa.org/conformance-explorer/).",
+      "shipped the ios/android app in react native with native swift and kotlin modules, and the django backend from scratch.",
     ],
   },
   {
@@ -72,11 +69,28 @@ export const WORK: Entry[] = [
       "my new leaderboard page helped win several corporate customers.",
     ],
   },
+];
+
+// Volunteer and student teams: alongside the work, not jobs.
+export const TEAMS: Entry[] = [
+  {
+    id: "mechamayhem",
+    name: "mecha mayhem",
+    href: "https://www.mechamayhem.ca",
+    role: "lead organizer, event software & livestream (volunteer)",
+    note: "a yearly tournament run entirely by volunteers. seasonal: the work picks up each year around february.",
+    dates: "since feb 2022",
+    points: [
+      "lead a 6-person team on the app 400+ competitors use every year.",
+      "build the event software 100+ staff use to run canada's largest robotics tournament.",
+      "built the livestream graphics 5,000+ viewers watch, and tm-switcher, which other vex tournaments now use too.",
+    ],
+  },
   {
     id: "rocketry",
     name: "utat rocketry",
     href: "https://www.utat.ca/rocketry",
-    role: "avionics software",
+    role: "avionics software (student design team)",
     dates: "sep 2022 – may 2024",
     points: [
       "3rd (2023) and 2nd (2024) at launch canada, out of 30+ teams.",
@@ -108,7 +122,7 @@ export const PROJECTS: Entry[] = [
     points: [
       "the ios simulator has no camera, so camera features usually need a real iphone. stuntcam gives it one, and your app's camera code runs unchanged.",
       "reverse-engineered apple's private camera framework and rebuilt the parts the simulator is missing in objective-c and c.",
-      "built and shipped it alone in about 2 weeks, mostly with claude code. 1,200+ npm downloads.",
+      "built and shipped it alone in about 2 weeks, mostly with claude code. 1,800+ npm downloads.",
     ],
     links: [
       { label: "stuntcam.dev", href: "https://stuntcam.dev" },
@@ -140,35 +154,59 @@ export const PROJECTS: Entry[] = [
       "an alu, memory, four registers and a program counter, all from simple gates.",
       "designed its own 13-instruction set and ran multi-step programs on it.",
     ],
-    images: [{ src: "/img/cpu.jpg", alt: "the cpu's alu: rows of 74ls chips, leds and jumper wires on breadboards", width: 1200, height: 1231 }],
+    images: [{ src: "/img/cpu.webp", alt: "the cpu's alu: rows of 74ls chips, leds and jumper wires on breadboards", width: 720, height: 739 }],
+  },
+];
+
+// The "why hire me" page: each claim with its proof, all of it from the rest of this file.
+export const LOOKING_FOR = "i'm looking for software roles starting summer 2027 or later, in toronto or remote.";
+
+// (points may hold links as [words](url): components/rich.tsx)
+// href/see: a link under the points, for a reason whose proof isn't already linked in them
+export const REASONS: { claim: string; points: string[]; href?: string; see?: string }[] = [
+  {
+    claim: "i ship whole products, not tickets.",
+    points: [
+      "at [rheely](https://rheely.com) i built the app, the backend, and the system that catches faked photos.",
+      "wrote the spec that put us on the [c2pa conformance list](https://spec.c2pa.org/conformance-explorer/).",
+      "we went from no revenue to enterprise newsroom customers.",
+    ],
+    href: "/experiences#rheely",
+    see: "rheely",
   },
   {
-    id: "niosorbit",
-    form: "rocket",
-    name: "rocket projectile simulator",
-    role: "bare-metal c on an fpga (ece243)",
-    dates: "jan – may 2024",
+    claim: "what i build gets used.",
     points: [
-      "a physics simulator played as a rocket game: pick a planet, an angle and a speed, then try to reach orbit.",
-      "runs with no operating system on a nios ii soft processor, with my own drivers for vga (double-buffered) and a ps/2 keyboard.",
+      "70% of bibliocommons uses the ai search i built.",
+      "[stuntcam](https://stuntcam.dev) has 1,800+ npm downloads.",
+      "other robotics tournaments run their livestreams on [tm-switcher](https://mechamayhem.eventadmin.ca/tm-switcher/).",
     ],
-    links: [{ label: "code", href: "https://github.com/avinav-b/nios-orbit" }],
-    images: [
-      { src: "/png/niosorbit4.png", alt: "the launch screen, where you pick a planet, angle and speed", width: 640, height: 480 },
-      { src: "/png/niosorbit2.png", alt: "the rocket's trajectory and telemetry in flight", width: 640, height: 480 },
+    href: "/projects",
+    see: "things i've built",
+  },
+  {
+    claim: "i go as deep as the problem needs.",
+    points: [
+      "reverse-engineered apple's private camera framework.",
+      "built an [8-bit cpu out of logic chips](/projects#cpu).",
+      "wrote the software that fuelled a rocket on launch day.",
     ],
   },
   {
-    id: "humanbenchmark",
-    form: "digit",
-    name: "fpga reaction games",
-    role: "verilog games with vga and a mouse (ece241)",
-    dates: "sep – dec 2023",
+    claim: "i build with ai, and build the tools for it.",
     points: [
-      "reaction-time and chimp-memory games written entirely in verilog on a de1-soc board.",
-      "a double-buffered vga pipeline, ps/2 mouse input, and your best time on the 7-segment display.",
+      "i work with coding agents every day, and wrote the [open-source skills](/skills) i run them with.",
+      "[stuntcam](https://stuntcam.dev) went from idea to shipped in about two weeks.",
     ],
-    links: [{ label: "code", href: "https://github.com/avinav-b/FPGA_human_benchmark" }],
+  },
+  {
+    claim: "people keep handing me more.",
+    points: [
+      "bibliocommons kept me on full time after my co-op.",
+      "i lead a 6-person team and help organize canada's largest robotics tournament.",
+    ],
+    href: "/experiences",
+    see: "experience",
   },
 ];
 
