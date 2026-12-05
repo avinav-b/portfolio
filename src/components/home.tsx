@@ -48,9 +48,16 @@ export default function HomeContent() {
         <Ext href="https://rheely.com">rheely</Ext>.
       </p>
       <p className="lede lede--next rise" style={i(1)}>
-        {LOOKING_FOR}{" "}
-        <TermLink className="ul" href="/why" cmd="cat why.md">
+        {LOOKING_FOR}
+      </p>
+      {/* the one thing a recruiter should open first: a filled lavender button, the boldest thing on the page */}
+      <p className="cta-line rise" style={i(2)}>
+        <TermLink className="cta" href="/why" cmd="cat why.md">
+          <span className="cta__caret" aria-hidden="true">
+            &gt;
+          </span>
           why you should hire me
+          <Arrow dir="right" />
         </TermLink>
       </p>
 
@@ -71,7 +78,7 @@ export default function HomeContent() {
               </>
             );
             return (
-              <li key={m.href} className="rise" style={i(2 + n)}>
+              <li key={m.href} className="rise" style={i(3 + n)}>
                 {m.kind === "page" ? (
                   <TermLink className="row" href={m.href} cmd={m.cmd!}>
                     {body}

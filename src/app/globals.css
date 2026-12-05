@@ -480,6 +480,51 @@ a:hover > .arrow {
   margin-top: 10px;
 }
 
+/* home: "why you should hire me", the call to action a recruiter should see first */
+.cta-line {
+  margin-top: 18px;
+}
+.cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 0 16px 0 14px;
+  border-radius: 9px;
+  /* a soft lavender wash with a hairline edge: clearly the thing to press, without shouting over the name */
+  background: color-mix(in oklab, var(--lav) 16%, transparent);
+  border: 1px solid color-mix(in oklab, var(--lav) 55%, transparent);
+  color: var(--lav-ink);
+  font: 600 15px/1 "JetBrains Mono", ui-monospace, monospace;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  transition: background-color 200ms var(--ease), color 200ms var(--ease), border-color 200ms var(--ease);
+}
+/* pressed or pointed at, it fills in, like the menu rows */
+.cta:hover,
+.cta:focus-visible {
+  background: var(--lav);
+  border-color: var(--lav);
+  color: var(--on-lav);
+}
+.cta:focus-visible {
+  outline: 2px solid var(--lav-ink);
+  outline-offset: 3px;
+}
+.cta:active {
+  background: #9a7cf5;
+}
+.cta__caret {
+  font-weight: 500;
+  opacity: 0.6;
+}
+.cta .arrow {
+  margin-left: 2px;
+}
+.cta:hover .arrow {
+  transform: translateX(3px);
+}
+
 /* the "why hire me" page: a claim, the proof, and where to see it */
 .reasons {
   list-style: none;
@@ -953,7 +998,7 @@ a:hover > .arrow {
     display: flex;
     flex-direction: column;
     width: 100%;
-    height: min(800px, calc(100svh - 2 * var(--gm)));
+    height: min(880px, calc(100svh - 2 * var(--gm)));
     margin: 0;
     padding: 0;
     border-radius: 18px;
@@ -1015,7 +1060,7 @@ a:hover > .arrow {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 32px 40px 40px;
+    padding: 28px 40px 28px;
     scrollbar-width: thin;
     scrollbar-color: rgb(167 139 250 / 0.55) transparent;
   }
@@ -1026,7 +1071,31 @@ a:hover > .arrow {
   }
   /* groups (who, the menu, contact; a page's title, its list): more air between groups than inside them */
   .glass__body .glass__cmd {
-    margin-top: 44px;
+    margin-top: 32px;
+  }
+  /* on the glass the menu rows are a little tighter, so the intro, the call to action, the menu and the contact
+     links all fit in the window without scrolling on a laptop screen */
+  .glass__body .row {
+    min-height: 52px;
+    padding-block: 12px;
+  }
+  .glass__body .links {
+    margin-top: 22px;
+  }
+  @media (max-height: 940px) {
+    .glass__body .row {
+      min-height: 48px;
+      padding-block: 10px;
+    }
+    .glass__body .glass__cmd {
+      margin-top: 24px;
+    }
+    .glass__front .lede {
+      margin-top: 12px;
+    }
+    .glass__body .cta-line {
+      margin-top: 14px;
+    }
   }
   .glass__body main > .glass__cmd:first-child {
     margin-top: 0;
