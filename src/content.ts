@@ -281,6 +281,18 @@ export const SKILLS: Skill[] = [
     ],
   },
   {
+    id: "ui-deslop",
+    trigger: '"deslop the UI"',
+    summary:
+      "Audits every screen for AI slop and cuts it, then has fresh eyes check that visitors can still find what they came for.",
+    steps: [
+      "Checks every screen and string for slop: monospace eyebrows, fake status badges, purple and aurora gradients, glassmorphism, nested cards, emoji, marketing copy, leaked implementation details.",
+      "Deletes rather than restyles, and rewrites copy in plain words about what the user is doing.",
+      "A fresh subagent gets only screenshots and one sentence about the product, and checks whether visitors can find what they need where they'd expect it.",
+      "It also points out anything too crowded, too wordy, or with too much white space.",
+    ],
+  },
+  {
     id: "bye-bye",
     trigger: "/bye-bye",
     summary:
