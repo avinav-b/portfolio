@@ -16,6 +16,10 @@ import { usePathname, useRouter } from "next/navigation";
 import GlassScene, { GLASS } from "@/components/glass-scene";
 import { corners, genie, prepare, prepareNow, snapshot, snapshotSync, warmCapture } from "@/components/genie";
 import { pageSnapshot, preparePage } from "@/components/page-genie";
+import { mailto, resolve } from "@/components/commands";
+import Output, { HIRE_SUBJECT, type Entry } from "@/components/output";
+import Prompt from "@/components/prompt";
+import { setTheme } from "@/components/theme-toggle";
 import {
   BLOB_HOME,
   DOCK_MOVE,
@@ -53,21 +57,29 @@ const useBeforePaint = typeof window === "undefined" ? useEffect : useLayoutEffe
 // Only on wide screens with a mouse; everywhere else links behave normally and there is no liquid.
 
 type Terminal = {
-  run: (cmd: string, go: () => void, opts: { file?: boolean }) => void;
+  run: (cmd: string, go: () => void, opts: { file?: boolean; typed?: boolean }) => void; // typed: cmd was typed by hand
+  exec: (line: string) => void; // run a line as if typed at the prompt
+  aim: string | null; // the command of the menu row that what is being typed leads to
   preview: (cmd: string | null) => void;
   prev: string | null; // the page on this site you came here from (for "back"), if any
 };
-const TerminalContext = createContext<Terminal | null>(null);
+export const TerminalContext = createContext<Terminal | null>(null);
 
 const blobMode = (mode: "one" | "burst") => window.dispatchEvent(new CustomEvent("blob:mode", { detail: mode }));
 
 export function TerminalShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const home = pathname === "/";
+  const router = useRouter();
   const bodyRef = useRef<HTMLDivElement>(null);
   const prev = useRef<string | null>(null);
   const [typed, setTyped] = useState<string | null>(null);
   const [ghost, setGhost] = useState<string | null>(null);
+  // what has been typed and printed (kept while you visit other pages), and the menu row the line being typed leads to
+  const [log, setLog] = useState<Entry[]>([]);
+  const history = useRef<string[]>([]);
+  const entries = useRef(0);
+  const [aim, setAim] = useState<string | null>(null);
   // a page on its way home: pouring into the liquid ("genie") or, without a picture of it, fading
   const [leaving, setLeaving] = useState<"genie" | "fade" | null>(null);
   const [focus, setFocus] = useState(false); // the terminal straightens, ready to go
@@ -205,7 +217,7 @@ export function TerminalShell({ children }: { children: ReactNode }) {
   }, []);
 
   const run = useCallback<Terminal["run"]>(
-    (cmd, go, { file }) => {
+    (cmd, go, { file, typed: already }) => {
       const glass = matchMedia(GLASS).matches;
       const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (!glass || still) return go();
@@ -251,6 +263,11 @@ export function TerminalShell({ children }: { children: ReactNode }) {
       if (file || !front) {
         let n = 0;
         setGhost(null);
+        // (typed by hand: there is nothing left to type)
+        if (already) {
+          setTyped(cmd);
+          return void setTimeout(go, 180);
+        }
         setTyped("");
         const type = () => {
           n += 1;
@@ -309,6 +326,47 @@ export function TerminalShell({ children }: { children: ReactNode }) {
     [home],
   );
 
+  // Run a line typed at the prompt (or a command clicked in the output). Going somewhere is the same transition as
+  // clicking its row in the menu, which lights up as if it had been; everything else prints under the page.
+  const exec = useCallback(
+    (raw: string) => {
+      const line = raw.trim().replace(/\s+/g, " ");
+      // (not mid-transition, nor while the window is still pouring back out)
+      if (!line || busy.current || glassRef.current?.dataset.arriving !== undefined) return;
+      const h = history.current;
+      if (h[h.length - 1] !== line) h.push(line);
+      const action = resolve(line);
+      if (action.do === "nothing") return;
+      if (action.do === "clear") {
+        setLog([]);
+        bodyRef.current?.scrollTo({ top: 0 });
+        return;
+      }
+      if (action.do === "go" && (action.dest.kind === "page" || action.dest.kind === "file")) {
+        const { dest } = action;
+        const file = dest.kind === "file";
+        const row = glassRef.current?.querySelector<HTMLElement>(`[data-cmd="${dest.row}"]`);
+        if (row) row.dataset.picked = "";
+        return run(dest.cmd, () => (file ? (window.location.href = dest.href) : router.push(dest.href)), { file, typed: true });
+      }
+      entries.current += 1;
+      const entry = { id: entries.current, line, action };
+      setLog((l) => [...l.slice(-19), entry]);
+      if (action.do === "theme") setTheme(action.to);
+      if (action.do === "go") {
+        if (action.dest.kind === "mail") window.location.href = action.dest.href;
+        else window.open(action.dest.href, "_blank", "noopener");
+      }
+      if (action.do === "hire") {
+        // the liquid pops for joy; the email opens once it has (it may cover the page)
+        const still = !matchMedia(GLASS).matches || matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (!still) window.dispatchEvent(new Event("blob:cheer"));
+        setTimeout(() => (window.location.href = mailto(HIRE_SUBJECT)), still ? 0 : POP * 1000 + 350);
+      }
+    },
+    [run, router],
+  );
+
   // on the other pages, the picture of the page (for pouring it into the liquid on the way home), ahead of time
   // too, and again when the theme or the size changes
   useEffect(() => {
@@ -338,7 +396,7 @@ export function TerminalShell({ children }: { children: ReactNode }) {
   }, [home, pathname]);
 
   // the genie's picture of the window is taken ahead of time, while the page is idle, and again when the theme,
-  // the size or the terminal's scroll changes (genie.ts)
+  // the size, the terminal's scroll or its output changes (genie.ts)
   useEffect(() => {
     if (!home) return;
     let t = 0;
@@ -359,6 +417,7 @@ export function TerminalShell({ children }: { children: ReactNode }) {
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     const scheme = matchMedia("(prefers-color-scheme: dark)");
     const body = bodyRef.current;
+    if (body) theme.observe(body, { attributes: true, attributeFilter: ["data-log"] }); // (something was printed)
     scheme.addEventListener("change", again);
     addEventListener("resize", again);
     body?.addEventListener("scroll", again, { passive: true });
@@ -383,7 +442,8 @@ export function TerminalShell({ children }: { children: ReactNode }) {
     return () => removeEventListener("wheel", wheel);
   }, []);
 
-  const ctxValue = useMemo(() => ({ run, preview, prev: prevPage }), [run, preview, prevPage]);
+  const newest = log[log.length - 1]?.id;
+  const ctxValue = useMemo(() => ({ run, exec, preview, aim, prev: prevPage }), [run, exec, preview, aim, prevPage]);
 
   return (
     <TerminalContext.Provider value={ctxValue}>
@@ -415,15 +475,20 @@ export function TerminalShell({ children }: { children: ReactNode }) {
                 <i />
                 <span>avinav@uoft: ~</span>
               </div>
-              <div ref={bodyRef} className="glass__body">
+              <div ref={bodyRef} className="glass__body" data-log={newest}>
                 {children}
+                <Output log={log} />
               </div>
-              {/* the input line under the output: hover an option to see its command, click to run it */}
-              <p className="glass__prompt" aria-hidden="true">
-                <b>$</b>
-                <span className={typed === null && ghost ? "glass__ghost" : undefined}>{typed ?? ghost ?? ""}</span>
-                <span className="glass__caret" />
-              </p>
+              {/* the input line under the output: type a command, or hover an option to see its command and click to
+                  run it */}
+              <Prompt
+                running={typed}
+                preview={ghost}
+                history={history}
+                printed={log.length > 0}
+                exec={exec}
+                onAim={setAim}
+              />
               <div className="glass__glare" aria-hidden="true" />
             </div>
           </div>
@@ -474,7 +539,16 @@ export function TermLink({
   };
   const show = () => term?.preview(cmd);
   const hide = () => term?.preview(null);
-  const props = { className, onClick: click, onMouseEnter: show, onMouseLeave: hide, onFocus: show, onBlur: hide };
+  const props = {
+    className,
+    "data-cmd": cmd,
+    "data-aim": term?.aim === cmd ? "" : undefined, // (what is being typed leads here)
+    onClick: click,
+    onMouseEnter: show,
+    onMouseLeave: hide,
+    onFocus: show,
+    onBlur: hide,
+  };
   if (file)
     return (
       <a href={href} {...props}>

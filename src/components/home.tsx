@@ -2,21 +2,22 @@ import type { CSSProperties } from "react";
 import { LOOKING_FOR, PROJECTS, RESUME_HREF, SHOW_WRITING, SOCIALS, TEAMS, WORK } from "@/content";
 import Arrow from "@/components/arrow";
 import { GitHubIcon, LinkedInIcon, MailIcon, MediumIcon } from "@/components/icons";
+import { CMD } from "@/components/commands";
 import { Cmd, TermLink } from "@/components/terminal";
 
 // kind: a file opens in the tab (the resume pdf), a page is a route on this site, external opens a new tab
 // cmd: what the glass terminal types before going there
 const MENU: { href: string; label: string; count: string; kind: "file" | "page" | "external"; cmd?: string }[] = [
-  { href: RESUME_HREF, label: "resume", count: "pdf", kind: "file", cmd: "open resume.pdf" },
-  { href: "/experiences", label: "experience", count: `${WORK.length + TEAMS.length} places`, kind: "page", cmd: "cd ~/experience" },
+  { href: RESUME_HREF, label: "resume", count: "pdf", kind: "file", cmd: CMD.resume },
+  { href: "/experiences", label: "experience", count: `${WORK.length + TEAMS.length} places`, kind: "page", cmd: CMD.experience },
   {
     href: "/projects",
     label: "things i've built",
     count: `${PROJECTS.length} projects`,
     kind: "page",
-    cmd: "cd ~/projects",
+    cmd: CMD.projects,
   },
-  { href: "/skills", label: "my agent skills", count: "open source", kind: "page", cmd: "cd ~/skills" },
+  { href: "/skills", label: "my agent skills", count: "open source", kind: "page", cmd: CMD.skills },
   ...(SHOW_WRITING
     ? [{ href: SOCIALS.medium.href, label: "check out my writing", count: "medium", kind: "external" as const }]
     : []),
@@ -52,7 +53,7 @@ export default function HomeContent() {
       </p>
       {/* the one thing a recruiter should open first: a filled lavender button, the boldest thing on the page */}
       <p className="cta-line rise" style={i(2)}>
-        <TermLink className="cta" href="/why" cmd="cat why.md">
+        <TermLink className="cta" href="/why" cmd={CMD.why}>
           <span className="cta__caret" aria-hidden="true">
             &gt;
           </span>

@@ -14,6 +14,25 @@ function effective(): "dark" | "light" {
   return matchMedia(DARK).matches ? "dark" : "light";
 }
 
+// switch to light or dark, or (null) to whichever it isn't; also what the terminal's `theme` command does
+export function setTheme(to: "dark" | "light" | null) {
+  const next = to ?? (effective() === "dark" ? "light" : "dark");
+  const system = matchMedia(DARK).matches ? "dark" : "light";
+  const root = document.documentElement;
+  try {
+    if (next === system) {
+      delete root.dataset.theme;
+      localStorage.removeItem("theme");
+    } else {
+      root.dataset.theme = next;
+      localStorage.setItem("theme", next);
+    }
+  } catch {
+    root.dataset.theme = next;
+  }
+  window.dispatchEvent(new Event("themechange"));
+}
+
 export default function ThemeToggle() {
   const [dark, setDark] = useState<boolean | undefined>(undefined);
 
@@ -22,29 +41,15 @@ export default function ThemeToggle() {
     const mq = matchMedia(DARK);
     const sync = () => setDark(effective() === "dark");
     mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
+    addEventListener("themechange", sync);
+    return () => {
+      mq.removeEventListener("change", sync);
+      removeEventListener("themechange", sync);
+    };
   }, []);
 
-  const flip = () => {
-    const next = effective() === "dark" ? "light" : "dark";
-    const system = matchMedia(DARK).matches ? "dark" : "light";
-    const root = document.documentElement;
-    try {
-      if (next === system) {
-        delete root.dataset.theme;
-        localStorage.removeItem("theme");
-      } else {
-        root.dataset.theme = next;
-        localStorage.setItem("theme", next);
-      }
-    } catch {
-      root.dataset.theme = next;
-    }
-    setDark(next === "dark");
-  };
-
   return (
-    <button type="button" className="theme-toggle" onClick={flip} aria-label="dark mode" aria-pressed={dark}>
+    <button type="button" className="theme-toggle" onClick={() => setTheme(null)} aria-label="dark mode" aria-pressed={dark}>
       <MoonIcon className="icon theme-toggle__moon" />
       <SunIcon className="icon theme-toggle__sun" />
     </button>

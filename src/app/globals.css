@@ -319,17 +319,21 @@ a:hover > .arrow {
   transition: color 200ms var(--ease);
 }
 .row:hover::before,
+.row[data-aim]::before,
 .row:focus-visible::before {
   transform: scaleX(1);
 }
 .row:hover .caret,
+.row[data-aim] .caret,
 .row:focus-visible .caret {
   width: 1.1em;
   opacity: 1;
 }
 .row:hover,
+.row[data-aim],
 .row:focus-visible,
 .row:hover .count,
+.row[data-aim] .count,
 .row:focus-visible .count,
 .row.is-lit,
 .row.is-lit .count {
@@ -364,6 +368,7 @@ a:hover > .arrow {
   color: var(--on-lav);
 }
 .row--first:hover .label,
+.row--first[data-aim] .label,
 .row--first:focus-visible .label {
   color: var(--on-lav);
 }
@@ -502,6 +507,7 @@ a:hover > .arrow {
 }
 /* pressed or pointed at, it fills in, like the menu rows */
 .cta:hover,
+.cta[data-aim],
 .cta:focus-visible {
   background: var(--lav);
   border-color: var(--lav);
@@ -521,7 +527,8 @@ a:hover > .arrow {
 .cta .arrow {
   margin-left: 2px;
 }
-.cta:hover .arrow {
+.cta:hover .arrow,
+.cta[data-aim] .arrow {
   transform: translateX(3px);
 }
 
@@ -891,6 +898,7 @@ a:hover > .arrow {
 .glass__cmd,
 .glass__prompt,
 .glass__glare,
+.out,
 .glass-stage {
   display: none;
 }
@@ -1109,6 +1117,7 @@ a:hover > .arrow {
   }
   /* the input line under the output */
   .glass__prompt {
+    position: relative;
     flex: none;
     display: flex;
     align-items: center;
@@ -1128,6 +1137,145 @@ a:hover > .arrow {
   .glass__ghost {
     color: var(--muted);
     opacity: 0.75;
+  }
+  .glass__hint {
+    margin-left: 2ch; /* (clear of the caret, which sits at the start) */
+  }
+  .glass__line {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: pre;
+  }
+  /* the real text field, see-through, over the whole bar; its text lies exactly on the drawn one (prompt.tsx) */
+  .glass__input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    margin: 0;
+    padding: 0 40px 0 calc(48px + 1ch);
+    border: 0;
+    border-radius: 0;
+    outline: none; /* (the bar brightens instead) */
+    background: none;
+    color: transparent;
+    caret-color: transparent;
+    font: inherit;
+    letter-spacing: inherit;
+  }
+  .glass__input::selection {
+    color: transparent;
+    background: rgb(167 139 250 / 0.4);
+  }
+  .glass__prompt:has(.glass__input:focus-visible) {
+    border-top-color: var(--lav);
+  }
+  /* the suggestions, over the foot of the output while you type */
+  .glass__options {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    display: flex;
+    gap: 4px;
+    margin: 0;
+    padding: 8px 32px;
+    list-style: none;
+    overflow: hidden;
+    white-space: nowrap;
+    border-top: 1px solid rgb(167 139 250 / 0.22);
+    background: color-mix(in oklab, var(--bg) 90%, var(--lav));
+    color: var(--muted);
+  }
+  .glass__options[hidden] {
+    display: none;
+  }
+  .glass__options li {
+    flex: none;
+    padding: 7px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .glass__options li:hover {
+    color: var(--lav-ink);
+  }
+  .glass__options li[aria-selected="true"] {
+    background: var(--lav);
+    color: var(--on-lav);
+  }
+  /* what the commands print, under the page */
+  .out {
+    display: block;
+    font: 13px/1.6 "JetBrains Mono", monospace;
+    color: var(--ink-soft);
+  }
+  .out__entry {
+    margin-top: 28px;
+  }
+  .out p,
+  .out ul,
+  .out dl,
+  .out dd {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .out p {
+    text-wrap: pretty;
+  }
+  .out .out__entry > * + * {
+    margin-top: 8px;
+  }
+  .out .out__line {
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .out__line b {
+    font-weight: 400;
+    color: var(--lav-ink);
+  }
+  .out__link {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: var(--lav-ink);
+    text-align: left;
+    text-decoration: underline 1px var(--lav);
+    text-underline-offset: 4px;
+    cursor: pointer;
+  }
+  .out__link:hover {
+    text-decoration-thickness: 2px;
+  }
+  .out mark {
+    padding: 1px 0;
+    border-radius: 3px;
+    background: color-mix(in oklab, var(--lav) 30%, transparent);
+    color: var(--ink);
+  }
+  .out__ls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 28px;
+  }
+  .out__hits > li + li {
+    margin-top: 16px;
+  }
+  .out .out__hits p {
+    margin-top: 4px;
+  }
+  .out__help > div {
+    display: flex;
+    gap: 2ch;
+  }
+  .out__help > div + div {
+    margin-top: 4px;
+  }
+  .out__help dt {
+    flex: none;
+    width: 18ch;
   }
   /* the glass behind the words: denser than the slab's edges, so what is behind it reads as a glow, not a shape;
      the greys a step darker and the row dividers a clear lavender hairline, since both were tuned for the plain
@@ -1160,8 +1308,15 @@ a:hover > .arrow {
   .glass__front .cursor {
     animation: none;
   }
+  /* a block over the letter it is on, which it shows in its own colour (prompt.tsx) */
   .glass__prompt .glass__caret {
-    margin-left: -6px;
+    position: absolute;
+    left: calc(var(--at) * 1ch);
+    top: 50%;
+    height: 1.25em;
+    margin: -0.625em 0 0;
+    line-height: 1.25em;
+    color: var(--on-lav);
   }
   /* the transition. On the click the window pours out of the slab into the liquid (genie.ts: a picture of the
      window, drawn on one canvas in thin slices, from where the tilted window stood along a funnel), and the slab's
@@ -1420,5 +1575,11 @@ a:hover > .arrow {
   }
   .scenes-index a[aria-current]::before {
     height: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass__prompt .glass__caret {
+    animation: none;
   }
 }
