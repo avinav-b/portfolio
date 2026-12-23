@@ -73,7 +73,26 @@ const GlassScene = memo(function GlassScene({ mode }: { mode: BlobMode }) {
         setTimeout(go, 2000);
       }
       // a transition can start the burst or the merge before the route changes
+      // (hired: it pops for joy where it stands, and gathers itself together again; terminal.tsx)
+      let cheer = 0;
+      const onCheer = () => {
+        if (cheer) return;
+        api.current?.setMode("burst");
+        cheer = window.setTimeout(() => {
+          cheer = 0;
+          api.current?.setMode("one");
+        }, 2200);
+      };
+      // a transition starting meanwhile finds it whole
+      const calm = () => {
+        if (!cheer) return;
+        clearTimeout(cheer);
+        cheer = 0;
+        api.current?.setMode("one", true);
+      };
+      addEventListener("blob:cheer", onCheer);
       const onMode = (e: Event) => {
+        calm();
         const m = (e as CustomEvent<BlobMode>).detail;
         api.current?.setMode(m);
         // (the stage's look follows at once, not when the route changes: on the way home the liquid gathering at
@@ -91,7 +110,10 @@ const GlassScene = memo(function GlassScene({ mode }: { mode: BlobMode }) {
       addEventListener("blob:gather", onGather);
       const onEmerge = () => api.current?.emerge();
       addEventListener("blob:emerge", onEmerge);
-      const onDock = (e: Event) => api.current?.dock((e as CustomEvent<{ x: number; y: number }>).detail);
+      const onDock = (e: Event) => {
+        calm();
+        api.current?.dock((e as CustomEvent<{ x: number; y: number }>).detail);
+      };
       addEventListener("blob:dock", onDock);
       addEventListener("blob:mode", onMode);
 
@@ -196,6 +218,8 @@ const GlassScene = memo(function GlassScene({ mode }: { mode: BlobMode }) {
       }
       return () => {
         alive = false;
+        clearTimeout(cheer);
+        removeEventListener("blob:cheer", onCheer);
         api.current?.dispose();
         api.current = null;
         cancelAnimationFrame(raf);

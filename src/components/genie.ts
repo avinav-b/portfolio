@@ -52,15 +52,15 @@ const ratio = () => Math.min(devicePixelRatio || 1, 2);
 const idle = (f: () => void) =>
   window.requestIdleCallback ? window.requestIdleCallback(f, { timeout: 1000 }) : setTimeout(f, 200);
 
-// what the picture depends on: theme, size, scroll, pixel density
+// what the picture depends on: theme, size, scroll, what has been printed, pixel density
 function keyOf(front: HTMLElement) {
   const body = front.querySelector<HTMLElement>(".glass__body");
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;
-  return [document.documentElement.dataset.theme, dark, front.offsetWidth, front.offsetHeight, body?.scrollTop, ratio()].join("|");
+  return [document.documentElement.dataset.theme, dark, front.offsetWidth, front.offsetHeight, body?.scrollTop, body?.dataset.log, ratio()].join("|");
 }
 
-// The window, drawn into an image (html-to-image) without what changes on the click: the input line's text and
-// caret, and the glare that follows the pointer. Its glass is the same see-through tint, over the tint of the
+// The window, drawn into an image (html-to-image) without what changes on the click: the input line (its text,
+// caret and suggestions) and the glare that follows the pointer. Its glass is the same see-through tint, over the tint of the
 // slab's back pane (which is hidden as the window leaves); the blur behind it is the genie canvas's own (an image
 // has nothing behind it to blur).
 // This is slow (a few hundred ms of the main thread), so it is done ahead of time, when the page is idle (see
@@ -88,15 +88,21 @@ async function capture(front: HTMLElement): Promise<HTMLCanvasElement | null> {
     const prompt = front.querySelector(".glass__prompt");
     const skip = new Set<Node | null>([
       prompt?.querySelector("b + span") ?? null,
-      prompt?.querySelector(".glass__caret") ?? null,
+      prompt?.querySelector(".glass__input") ?? null,
+      prompt?.querySelector(".glass__options") ?? null,
       front.querySelector(".glass__glare"),
     ]);
+    // (a copied element is always scrolled to its top: its contents are moved up instead, to where they are now)
+    const scrolled = front.querySelector(".glass__body")?.scrollTop ?? 0;
+    const scroll = scrolled
+      ? `.glass__body { overflow: hidden !important } .glass__body > * { translate: 0 ${-scrolled}px !important }`
+      : "";
     return await toCanvas(front, {
       pixelRatio: ratio(),
       includeStyleProperties: SNAPSHOT_STYLES, // (only what the site is drawn with: snapshot-styles.ts)
       width: front.offsetWidth,
       height: front.offsetHeight,
-      fontEmbedCSS,
+      fontEmbedCSS: fontEmbedCSS + scroll,
       filter: (n) => !skip.has(n),
       style: {
         backdropFilter: "none",
@@ -138,7 +144,7 @@ export function prepare(front: HTMLElement) {
     }
     const lit = () =>
       front.closest("[data-focus], [data-arriving]") ||
-      front.querySelector(".row:hover, .row:focus-visible, .row[data-picked]");
+      front.querySelector(".row:hover, .row:focus-visible, .row[data-aim], .row[data-picked]");
     if (lit()) return later();
     let touched = false;
     const touch = (e: Event) => {
@@ -181,6 +187,16 @@ function paint(image: HTMLCanvasElement, front: HTMLElement, cmd: string, withRo
     const at = offsetIn(row, front);
     const w = row.offsetWidth, h = row.offsetHeight;
     const rs = getComputedStyle(row);
+    // where the terminal is scrolled to, and only the part of the row in view
+    const body = row.closest<HTMLElement>(".glass__body");
+    ctx.save();
+    if (body) {
+      const b = offsetIn(body, front);
+      ctx.beginPath();
+      ctx.rect(b.x, b.y, body.offsetWidth, body.offsetHeight);
+      ctx.clip();
+      ctx.translate(0, -body.scrollTop);
+    }
     ctx.save();
     ctx.beginPath();
     ctx.roundRect(at.x, at.y, w, h, parseFloat(rs.borderTopLeftRadius) || 0);
@@ -190,6 +206,7 @@ function paint(image: HTMLCanvasElement, front: HTMLElement, cmd: string, withRo
     ctx.restore();
     for (const part of Array.from(row.children) as HTMLElement[])
       if (part.offsetWidth && part.textContent) text(ctx, part, front, part.textContent);
+    ctx.restore();
   }
   // the glare where the pointer left it
   const fs = getComputedStyle(front);
@@ -218,7 +235,7 @@ function paint(image: HTMLCanvasElement, front: HTMLElement, cmd: string, withRo
     if (caret) {
       const t = offsetIn(typed, front), c = offsetIn(caret, front);
       ctx.fillStyle = getComputedStyle(caret).backgroundColor;
-      ctx.fillRect(t.x + width + 2, c.y, caret.offsetWidth, caret.offsetHeight);
+      ctx.fillRect(t.x + width, c.y, caret.offsetWidth, caret.offsetHeight);
     }
   }
   ctx.restore();
